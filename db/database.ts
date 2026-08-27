@@ -117,11 +117,11 @@ async function initialize(db: D1Database) {
       db.prepare('INSERT INTO users (id, username, email, display_name, password_hash, must_change_password, active, created_at) VALUES (?, ?, ?, ?, ?, 0, 1, ?)')
         .bind('user_furkan', 'furkan', 'furkanozcl112@gmail.com', 'Furkan', 'pbkdf2_sha256$100000$uSptmnsgZfojI5KVCHSncg$_iFFZxYxufeCKyCCLe7eYHkldzKK8-M-fFuqBbr5_Ao', createdAt),
       db.prepare('INSERT INTO users (id, username, email, display_name, password_hash, must_change_password, active, created_at) VALUES (?, ?, ?, ?, ?, 0, 1, ?)')
-        .bind('user_sertug', 'sertug', 'sertugdincer@hotmail.com', 'Sertuğ Dinçer', 'pbkdf2_sha256$100000$YkhC4wuO-u4aOL-ukz0piw$_T2OkJ2eINLyqO-8Bu1UMdKM8qWMsc_VC8yE5pQAfS0', createdAt),
+        .bind('user_sertug', 'sertuğ', 'sertugdincer@hotmail.com', 'Sertuğ Dinçer', 'pbkdf2_sha256$100000$YkhC4wuO-u4aOL-ukz0piw$_T2OkJ2eINLyqO-8Bu1UMdKM8qWMsc_VC8yE5pQAfS0', createdAt),
       db.prepare('INSERT INTO users (id, username, email, display_name, password_hash, must_change_password, active, created_at) VALUES (?, ?, ?, ?, ?, 0, 1, ?)')
-        .bind('user_gekuscu', 'gekuscu', 'gekuscu@hotmail.com', 'G. Kuşçu', 'pbkdf2_sha256$100000$4xpkNdEFdqNOYuWvHVKW8g$_-aRhfduOf3YtfnN5NEh06m9pV7kT856PPtAZH9sJQc', createdAt),
+        .bind('user_gekuscu', 'gökhan', 'gekuscu@hotmail.com', 'Gökhan', 'pbkdf2_sha256$100000$4xpkNdEFdqNOYuWvHVKW8g$_-aRhfduOf3YtfnN5NEh06m9pV7kT856PPtAZH9sJQc', createdAt),
       db.prepare('INSERT INTO users (id, username, email, display_name, password_hash, must_change_password, active, created_at) VALUES (?, ?, ?, ?, ?, 0, 1, ?)')
-        .bind('user_nafi4', 'nafi4', '', 'Nafi Çalışan 4', 'pbkdf2_sha256$100000$DwDvsyuDyDmJ6swTquJYTg$NReyrLa6uE9eeDNoEaALt9znxIA7Q7nS1JEzeP3IVCA', createdAt),
+        .bind('user_nafi4', 'taner', '', 'Taner', 'pbkdf2_sha256$100000$DwDvsyuDyDmJ6swTquJYTg$NReyrLa6uE9eeDNoEaALt9znxIA7Q7nS1JEzeP3IVCA', createdAt),
     ]);
   }
   await db.prepare('DELETE FROM sessions WHERE expires_at <= ?').bind(Math.floor(Date.now() / 1000)).run();
