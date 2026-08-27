@@ -1,5 +1,49 @@
 import { index, integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 
+export const users = sqliteTable('users', {
+  id: text('id').primaryKey(),
+  username: text('username').notNull(),
+  email: text('email').notNull().default(''),
+  displayName: text('display_name').notNull(),
+  passwordHash: text('password_hash').notNull(),
+  mustChangePassword: integer('must_change_password', { mode: 'boolean' }).notNull().default(true),
+  active: integer('active', { mode: 'boolean' }).notNull().default(true),
+  createdAt: text('created_at').notNull(),
+}, (table) => [uniqueIndex('idx_users_username').on(table.username)]);
+
+export const sessions = sqliteTable('sessions', {
+  id: text('id').primaryKey(),
+  userId: text('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  tokenHash: text('token_hash').notNull(),
+  expiresAt: integer('expires_at').notNull(),
+  createdAt: integer('created_at').notNull(),
+}, (table) => [
+  uniqueIndex('idx_sessions_token_hash').on(table.tokenHash),
+  index('idx_sessions_user_id').on(table.userId),
+  index('idx_sessions_expires_at').on(table.expiresAt),
+]);
+
+export const loginAttempts = sqliteTable('login_attempts', {
+  key: text('key').primaryKey(),
+  attempts: integer('attempts').notNull().default(0),
+  windowStartedAt: integer('window_started_at').notNull(),
+});
+
+export const activityLogs = sqliteTable('activity_logs', {
+  id: text('id').primaryKey(),
+  userId: text('user_id').notNull(),
+  userName: text('user_name').notNull(),
+  action: text('action').notNull(),
+  entityType: text('entity_type').notNull(),
+  entityId: text('entity_id').notNull(),
+  vehicleId: text('vehicle_id').notNull().default(''),
+  detail: text('detail').notNull().default(''),
+  createdAt: text('created_at').notNull(),
+}, (table) => [
+  index('idx_activity_logs_vehicle_id').on(table.vehicleId),
+  index('idx_activity_logs_created_at').on(table.createdAt),
+]);
+
 export const vehicles = sqliteTable('vehicles', {
   id: text('id').primaryKey(),
   plate: text('plate').notNull(),

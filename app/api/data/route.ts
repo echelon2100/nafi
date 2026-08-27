@@ -1,12 +1,15 @@
 import { NextResponse } from 'next/server';
-import { getChatGPTUser } from '@/app/chatgpt-auth';
+import { assertSameOrigin, getSessionUser, type SessionUser } from '@/app/auth';
 import { ensureDatabase, getDatabase } from '@/db/database';
 
 export const dynamic = 'force-dynamic';
 
 type EntryKind = 'note' | 'issue' | 'task' | 'expense';
 
-export async function GET() {
+export async function GET(request: Request) {
+  const user = await getSessionUser(request);
+  if (!user) return NextResponse.json({ error: 'Oturum gerekli.' }, { status: 401 });
+  if (user.mustChangePassword) return NextResponse.json({ error: 'Önce parolanızı değiştirin.' }, { status: 403 });
   await ensureDatabase();
   const db = getDatabase();
   const [vehicles, notes, issues, tasks, expenses] = await Promise.all([
@@ -20,9 +23,13 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
+  try { assertSameOrigin(request); } catch { return NextResponse.json({ error: 'Geçersiz istek.' }, { status: 403 }); }
+  const user = await getSessionUser(request);
+  if (!user) return NextResponse.json({ error: 'Oturum gerekli.' }, { status: 401 });
+  if (user.mustChangePassword) return NextResponse.json({ error: 'Önce parolanızı değiştirin.' }, { status: 403 });
   await ensureDatabase();
   const db = getDatabase();
-  const actor = await getActor();
+  const actor = user.displayName;
   let payload: Record<string, unknown>;
   try {
     payload = await request.json() as Record<string, unknown>;
@@ -38,6 +45,7 @@ export async function POST(request: Request) {
         (id, plate, make, model, year, mileage, status, general_note, created_by, created_at)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
         .bind(id, required(payload.plate, 20).toLocaleUpperCase('tr-TR'), required(payload.make, 50), required(payload.model, 70), positiveInteger(payload.year, 1950, 2100), positiveInteger(payload.mileage, 0, 10_000_000), optional(payload.status, 30) || 'Yeni alındı', optional(payload.generalNote, 1000), actor, new Date().toISOString()).run();
+      await logActivity(db, user, 'Araç eklendi', 'vehicle', id, id, required(payload.plate, 20).toLocaleUpperCase('tr-TR'));
       return NextResponse.json({ id }, { status: 201 });
     }
 
@@ -58,6 +66,7 @@ export async function POST(request: Request) {
       } else {
         throw new Error('Geçersiz kayıt türü.');
       }
+      await logActivity(db, user, 'Kayıt eklendi', kind, id, vehicleId, kind === 'note' ? 'Araç notu' : required(payload.title, 120));
       return NextResponse.json({ id }, { status: 201 });
     }
 
@@ -71,11 +80,15 @@ export async function POST(request: Request) {
       } else {
         throw new Error('Bu kayıt güncellenemez.');
       }
+      await logActivity(db, user, 'Durum değiştirildi', kind, id, optional(payload.vehicleId, 80), 'Tamamlanma durumu değiştirildi');
       return NextResponse.json({ ok: true });
     }
 
     if (action === 'updateVehicleStatus') {
-      await db.prepare('UPDATE vehicles SET status = ? WHERE id = ?').bind(required(payload.status, 30), required(payload.vehicleId, 80)).run();
+      const vehicleId = required(payload.vehicleId, 80);
+      const status = required(payload.status, 30);
+      await db.prepare('UPDATE vehicles SET status = ? WHERE id = ?').bind(status, vehicleId).run();
+      await logActivity(db, user, 'Araç durumu değiştirildi', 'vehicle', vehicleId, vehicleId, status);
       return NextResponse.json({ ok: true });
     }
 
@@ -88,6 +101,7 @@ export async function POST(request: Request) {
         db.prepare('DELETE FROM expenses WHERE vehicle_id = ?').bind(vehicleId),
         db.prepare('DELETE FROM vehicles WHERE id = ?').bind(vehicleId),
       ]);
+      await logActivity(db, user, 'Araç silindi', 'vehicle', vehicleId, vehicleId, 'Araç ve bağlı kayıtları silindi');
       return NextResponse.json({ ok: true });
     }
     return NextResponse.json({ error: 'Bilinmeyen işlem.' }, { status: 400 });
@@ -98,14 +112,14 @@ export async function POST(request: Request) {
   }
 }
 
-async function getActor() {
-  const user = await getChatGPTUser();
-  return user?.displayName || user?.email || 'Nafi Ekibi';
-}
-
 async function assertVehicle(db: D1Database, id: string) {
   const row = await db.prepare('SELECT id FROM vehicles WHERE id = ?').bind(id).first();
   if (!row) throw new Error('Araç bulunamadı.');
+}
+
+async function logActivity(db: D1Database, user: SessionUser, action: string, entityType: string, entityId: string, vehicleId: string, detail: string) {
+  await db.prepare('INSERT INTO activity_logs (id, user_id, user_name, action, entity_type, entity_id, vehicle_id, detail, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .bind(crypto.randomUUID(), user.id, user.displayName, action, entityType, entityId, vehicleId, detail.slice(0, 300), new Date().toISOString()).run();
 }
 
 function required(value: unknown, max: number) {

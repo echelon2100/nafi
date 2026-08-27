@@ -13,6 +13,39 @@ export async function ensureDatabase() {
 
 async function initialize(db: D1Database) {
   await db.batch([
+    db.prepare(`CREATE TABLE IF NOT EXISTS users (
+      id TEXT PRIMARY KEY,
+      username TEXT NOT NULL UNIQUE,
+      email TEXT NOT NULL DEFAULT '',
+      display_name TEXT NOT NULL,
+      password_hash TEXT NOT NULL,
+      must_change_password INTEGER NOT NULL DEFAULT 1,
+      active INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL
+    )`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS sessions (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      token_hash TEXT NOT NULL UNIQUE,
+      expires_at INTEGER NOT NULL,
+      created_at INTEGER NOT NULL
+    )`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS login_attempts (
+      key TEXT PRIMARY KEY,
+      attempts INTEGER NOT NULL DEFAULT 0,
+      window_started_at INTEGER NOT NULL
+    )`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS activity_logs (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      user_name TEXT NOT NULL,
+      action TEXT NOT NULL,
+      entity_type TEXT NOT NULL,
+      entity_id TEXT NOT NULL,
+      vehicle_id TEXT NOT NULL DEFAULT '',
+      detail TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL
+    )`),
     db.prepare(`CREATE TABLE IF NOT EXISTS vehicles (
       id TEXT PRIMARY KEY,
       plate TEXT NOT NULL UNIQUE,
@@ -70,6 +103,27 @@ async function initialize(db: D1Database) {
     db.prepare('CREATE INDEX IF NOT EXISTS idx_issues_vehicle_id_status ON issues(vehicle_id, status)'),
     db.prepare('CREATE INDEX IF NOT EXISTS idx_tasks_vehicle_id_status ON tasks(vehicle_id, status)'),
     db.prepare('CREATE INDEX IF NOT EXISTS idx_expenses_vehicle_id ON expenses(vehicle_id)'),
+    db.prepare('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_username ON users(username)'),
+    db.prepare('CREATE UNIQUE INDEX IF NOT EXISTS idx_sessions_token_hash ON sessions(token_hash)'),
+    db.prepare('CREATE INDEX IF NOT EXISTS idx_sessions_user_id ON sessions(user_id)'),
+    db.prepare('CREATE INDEX IF NOT EXISTS idx_sessions_expires_at ON sessions(expires_at)'),
+    db.prepare('CREATE INDEX IF NOT EXISTS idx_activity_logs_vehicle_id ON activity_logs(vehicle_id)'),
+    db.prepare('CREATE INDEX IF NOT EXISTS idx_activity_logs_created_at ON activity_logs(created_at)'),
   ]);
+  const userCount = await db.prepare('SELECT COUNT(*) AS count FROM users').first<{ count: number }>();
+  if (!userCount?.count) {
+    const createdAt = new Date().toISOString();
+    await db.batch([
+      db.prepare('INSERT INTO users (id, username, email, display_name, password_hash, must_change_password, active, created_at) VALUES (?, ?, ?, ?, ?, 1, 1, ?)')
+        .bind('user_furkan', 'furkan', 'furkanozcl112@gmail.com', 'Furkan', 'pbkdf2_sha256$310000$i0zBSSd0wt0dzaEbbflD9w$JhX1iPNFGJJHPE7ONIfOaSrOGtEiXf8Cr3hDuRX55ak', createdAt),
+      db.prepare('INSERT INTO users (id, username, email, display_name, password_hash, must_change_password, active, created_at) VALUES (?, ?, ?, ?, ?, 1, 1, ?)')
+        .bind('user_sertug', 'sertug', 'sertugdincer@hotmail.com', 'Sertuğ Dinçer', 'pbkdf2_sha256$310000$iSURWSnP5zeSE_CIpqvmtA$SEFTIeRTKElP3a3UOBXh9D6H_KPlUiCxyd2WKHjmGnU', createdAt),
+      db.prepare('INSERT INTO users (id, username, email, display_name, password_hash, must_change_password, active, created_at) VALUES (?, ?, ?, ?, ?, 1, 1, ?)')
+        .bind('user_gekuscu', 'gekuscu', 'gekuscu@hotmail.com', 'G. Kuşçu', 'pbkdf2_sha256$310000$gorCgiUVLoNAaqmpTViN2g$DZUex2ga0JEyzueKMR05YkyC1G44WIODJtiUP64JpyU', createdAt),
+      db.prepare('INSERT INTO users (id, username, email, display_name, password_hash, must_change_password, active, created_at) VALUES (?, ?, ?, ?, ?, 1, 1, ?)')
+        .bind('user_nafi4', 'nafi4', '', 'Nafi Çalışan 4', 'pbkdf2_sha256$310000$TPr9nnsPbCaXG65dhT-GmA$G1lwW0a6-8sRhFYiLObtXSvhMsd6a8N64hINt_U_qG4', createdAt),
+    ]);
+  }
+  await db.prepare('DELETE FROM sessions WHERE expires_at <= ?').bind(Math.floor(Date.now() / 1000)).run();
   await db.prepare('PRAGMA optimize').run();
 }

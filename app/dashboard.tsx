@@ -11,6 +11,7 @@ type Data = { vehicles: Vehicle[]; notes: Note[]; issues: Issue[]; tasks: Task[]
 type Tab = 'notes' | 'issues' | 'tasks' | 'expenses';
 type Modal = 'vehicle' | 'note' | 'issue' | 'task' | 'expense' | null;
 type InstallEvent = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> };
+type CurrentUser = { id: string; username: string; email: string; displayName: string; mustChangePassword: boolean };
 
 const emptyData: Data = { vehicles: [], notes: [], issues: [], tasks: [], expenses: [] };
 const labels: Record<Exclude<Modal, null>, string> = {
@@ -27,6 +28,8 @@ export default function Dashboard() {
   const [search, setSearch] = useState('');
   const [message, setMessage] = useState('');
   const [installEvent, setInstallEvent] = useState<InstallEvent | null>(null);
+  const [currentUser, setCurrentUser] = useState<CurrentUser | null>(null);
+  const [authLoading, setAuthLoading] = useState(true);
 
   const refresh = async () => {
     const response = await fetch('/api/data', { cache: 'no-store' });
@@ -35,7 +38,17 @@ export default function Dashboard() {
   };
 
   useEffect(() => {
-    refresh().catch((error: Error) => setMessage(error.message)).finally(() => setLoading(false));
+    const loadSession = async () => {
+      try {
+        const response = await fetch('/api/auth/me', { cache: 'no-store' });
+        if (!response.ok) { setCurrentUser(null); return; }
+        const result = await response.json() as { user: CurrentUser };
+        setCurrentUser(result.user);
+        if (!result.user.mustChangePassword) await refresh();
+      } catch { setCurrentUser(null); }
+      finally { setAuthLoading(false); setLoading(false); }
+    };
+    loadSession();
     if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => undefined);
     const captureInstall = (event: Event) => { event.preventDefault(); setInstallEvent(event as InstallEvent); };
     window.addEventListener('beforeinstallprompt', captureInstall);
@@ -57,6 +70,7 @@ export default function Dashboard() {
   const send = async (payload: Record<string, unknown>) => {
     const response = await fetch('/api/data', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
     const result = await response.json() as { error?: string; id?: string };
+    if (response.status === 401) setCurrentUser(null);
     if (!response.ok) throw new Error(result.error || 'İşlem tamamlanamadı.');
     await refresh();
     return result;
@@ -82,7 +96,7 @@ export default function Dashboard() {
   };
 
   const toggle = async (kind: 'issue' | 'task', id: string) => {
-    try { await send({ action: 'toggleEntry', kind, id }); }
+    try { await send({ action: 'toggleEntry', kind, id, vehicleId: selectedId }); }
     catch (error) { setMessage(error instanceof Error ? error.message : 'Güncellenemedi.'); }
   };
 
@@ -100,6 +114,31 @@ export default function Dashboard() {
       setMessage('Araç kaldırıldı.');
     } catch (error) { setMessage(error instanceof Error ? error.message : 'Araç kaldırılamadı.'); }
   };
+
+  const login = async (username: string, password: string) => {
+    const response = await fetch('/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username, password }) });
+    const result = await response.json() as { user?: CurrentUser; error?: string };
+    if (!response.ok || !result.user) throw new Error(result.error || 'Giriş yapılamadı.');
+    setCurrentUser(result.user);
+    if (!result.user.mustChangePassword) { setLoading(true); await refresh(); setLoading(false); }
+  };
+
+  const changePassword = async (currentPassword: string, newPassword: string) => {
+    const response = await fetch('/api/auth/change-password', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ currentPassword, newPassword }) });
+    const result = await response.json() as { error?: string };
+    if (!response.ok) throw new Error(result.error || 'Parola değiştirilemedi.');
+    if (currentUser) setCurrentUser({ ...currentUser, mustChangePassword: false });
+    setLoading(true); await refresh(); setLoading(false);
+  };
+
+  const logout = async () => {
+    await fetch('/api/auth/logout', { method: 'POST' }).catch(() => undefined);
+    setCurrentUser(null); setData(emptyData); setSelectedId(null);
+  };
+
+  if (authLoading) return <div className="auth-splash"><div className="brand-mark">N</div><span>Güvenli oturum kontrol ediliyor…</span></div>;
+  if (!currentUser) return <LoginScreen onLogin={login} />;
+  if (currentUser.mustChangePassword) return <ChangePasswordScreen user={currentUser} onChange={changePassword} onLogout={logout} />;
 
   if (selected) {
     const total = vehicleData.expenses.reduce((sum, item) => sum + item.amount, 0);
@@ -162,7 +201,7 @@ export default function Dashboard() {
         <div className="brand-mark" aria-hidden="true">N</div>
         <div className="brand-copy"><span>NAFİ OTOMOTİV</span><small>Araç Yönetimi</small></div>
         {installEvent && <button className="install-button" onClick={async () => { await installEvent.prompt(); const choice = await installEvent.userChoice; if (choice.outcome === 'accepted') setInstallEvent(null); }}>↓ Kur</button>}
-        <div className="team-pill"><span /><span /><span /><span />4 kişi</div>
+        <button className="user-chip" onClick={logout} title="Güvenli çıkış"><b>{initials(currentUser.displayName)}</b><span>{currentUser.displayName}</span><small>Çıkış</small></button>
       </header>
       <section className="page-heading">
         <div><p className="eyebrow">{today()}</p><h1>Araçlar</h1><p className="subtitle">Tüm araçların güncel durumunu tek yerde yönetin.</p></div>
@@ -198,6 +237,34 @@ export default function Dashboard() {
       {message && <Toast message={message} onClose={() => setMessage('')} />}
     </main>
   );
+}
+
+function LoginScreen({ onLogin }: { onLogin: (username: string, password: string) => Promise<void> }) {
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const submitLogin = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault(); setBusy(true); setError('');
+    const values = new FormData(event.currentTarget);
+    try { await onLogin(String(values.get('username') || ''), String(values.get('password') || '')); }
+    catch (problem) { setError(problem instanceof Error ? problem.message : 'Giriş yapılamadı.'); }
+    finally { setBusy(false); }
+  };
+  return <main className="auth-page"><section className="auth-card"><div className="auth-brand"><div className="brand-mark">N</div><div><strong>NAFİ OTOMOTİV</strong><span>Araç Yönetimi</span></div></div><div className="auth-copy"><p>EKİP GİRİŞİ</p><h1>Tekrar hoş geldiniz.</h1><span>Araç kayıtlarına ulaşmak için kullanıcı bilgilerinizle giriş yapın.</span></div><form onSubmit={submitLogin}><Field label="Kullanıcı adı"><input name="username" autoCapitalize="none" autoComplete="username" placeholder="Kullanıcı adınız" required autoFocus /></Field><Field label="Parola"><input name="password" type="password" autoComplete="current-password" placeholder="Parolanız" required /></Field>{error && <div className="auth-error">{error}</div>}<button className="submit-button" disabled={busy}>{busy ? 'Kontrol ediliyor…' : 'Giriş yap'}</button></form><footer><span className="lock-dot">✓</span><div><strong>Güvenli ekip alanı</strong><p>Yalnızca yetkili Nafi Otomotiv çalışanları giriş yapabilir.</p></div></footer></section></main>;
+}
+
+function ChangePasswordScreen({ user, onChange, onLogout }: { user: CurrentUser; onChange: (currentPassword: string, newPassword: string) => Promise<void>; onLogout: () => Promise<void> }) {
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const submitChange = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault(); setBusy(true); setError('');
+    const values = new FormData(event.currentTarget);
+    const next = String(values.get('newPassword') || '');
+    if (next !== String(values.get('repeatPassword') || '')) { setError('Yeni parolalar birbiriyle eşleşmiyor.'); setBusy(false); return; }
+    try { await onChange(String(values.get('currentPassword') || ''), next); }
+    catch (problem) { setError(problem instanceof Error ? problem.message : 'Parola değiştirilemedi.'); }
+    finally { setBusy(false); }
+  };
+  return <main className="auth-page"><section className="auth-card"><div className="auth-brand"><div className="brand-mark">N</div><div><strong>NAFİ OTOMOTİV</strong><span>İlk giriş güvenliği</span></div></div><div className="auth-copy"><p>MERHABA, {user.displayName.toLocaleUpperCase('tr-TR')}</p><h1>Kendi parolanızı oluşturun.</h1><span>Geçici parolanız yalnızca ilk giriş içindir. Yeni parolanız en az 10 karakter, büyük-küçük harf ve rakam içermeli.</span></div><form onSubmit={submitChange}><Field label="Geçici parola"><input name="currentPassword" type="password" autoComplete="current-password" required autoFocus /></Field><Field label="Yeni parola"><input name="newPassword" type="password" autoComplete="new-password" minLength={10} required /></Field><Field label="Yeni parola tekrar"><input name="repeatPassword" type="password" autoComplete="new-password" minLength={10} required /></Field>{error && <div className="auth-error">{error}</div>}<button className="submit-button" disabled={busy}>{busy ? 'Kaydediliyor…' : 'Parolayı kaydet ve devam et'}</button><button type="button" className="text-button" onClick={onLogout}>Farklı kullanıcıyla giriş yap</button></form></section></main>;
 }
 
 function TabButton({ active, count, onClick, children }: { active: boolean; count: number; onClick: () => void; children: React.ReactNode }) {
