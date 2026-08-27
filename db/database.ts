@@ -19,7 +19,7 @@ async function initialize(db: D1Database) {
       email TEXT NOT NULL DEFAULT '',
       display_name TEXT NOT NULL,
       password_hash TEXT NOT NULL,
-      must_change_password INTEGER NOT NULL DEFAULT 1,
+      must_change_password INTEGER NOT NULL DEFAULT 0,
       active INTEGER NOT NULL DEFAULT 1,
       created_at TEXT NOT NULL
     )`),
@@ -114,14 +114,14 @@ async function initialize(db: D1Database) {
   if (!userCount?.count) {
     const createdAt = new Date().toISOString();
     await db.batch([
-      db.prepare('INSERT INTO users (id, username, email, display_name, password_hash, must_change_password, active, created_at) VALUES (?, ?, ?, ?, ?, 1, 1, ?)')
-        .bind('user_furkan', 'furkan', 'furkanozcl112@gmail.com', 'Furkan', 'pbkdf2_sha256$310000$i0zBSSd0wt0dzaEbbflD9w$JhX1iPNFGJJHPE7ONIfOaSrOGtEiXf8Cr3hDuRX55ak', createdAt),
-      db.prepare('INSERT INTO users (id, username, email, display_name, password_hash, must_change_password, active, created_at) VALUES (?, ?, ?, ?, ?, 1, 1, ?)')
-        .bind('user_sertug', 'sertug', 'sertugdincer@hotmail.com', 'Sertuğ Dinçer', 'pbkdf2_sha256$310000$iSURWSnP5zeSE_CIpqvmtA$SEFTIeRTKElP3a3UOBXh9D6H_KPlUiCxyd2WKHjmGnU', createdAt),
-      db.prepare('INSERT INTO users (id, username, email, display_name, password_hash, must_change_password, active, created_at) VALUES (?, ?, ?, ?, ?, 1, 1, ?)')
-        .bind('user_gekuscu', 'gekuscu', 'gekuscu@hotmail.com', 'G. Kuşçu', 'pbkdf2_sha256$310000$gorCgiUVLoNAaqmpTViN2g$DZUex2ga0JEyzueKMR05YkyC1G44WIODJtiUP64JpyU', createdAt),
-      db.prepare('INSERT INTO users (id, username, email, display_name, password_hash, must_change_password, active, created_at) VALUES (?, ?, ?, ?, ?, 1, 1, ?)')
-        .bind('user_nafi4', 'nafi4', '', 'Nafi Çalışan 4', 'pbkdf2_sha256$310000$TPr9nnsPbCaXG65dhT-GmA$G1lwW0a6-8sRhFYiLObtXSvhMsd6a8N64hINt_U_qG4', createdAt),
+      db.prepare('INSERT INTO users (id, username, email, display_name, password_hash, must_change_password, active, created_at) VALUES (?, ?, ?, ?, ?, 0, 1, ?)')
+        .bind('user_furkan', 'furkan', 'furkanozcl112@gmail.com', 'Furkan', 'pbkdf2_sha256$310000$L8gA9GxOnABahPytWBkvXg$1XEkdXNNB9iWLGedQ87q9Pmd9V-97WWjAy82875ivLA', createdAt),
+      db.prepare('INSERT INTO users (id, username, email, display_name, password_hash, must_change_password, active, created_at) VALUES (?, ?, ?, ?, ?, 0, 1, ?)')
+        .bind('user_sertug', 'sertug', 'sertugdincer@hotmail.com', 'Sertuğ Dinçer', 'pbkdf2_sha256$310000$3cozoNuATWNv-cQTYB5u4g$JSLDFA0Rvpz-7CA3hTu6VYiJ30bmG-mSSq_-I6wfB94', createdAt),
+      db.prepare('INSERT INTO users (id, username, email, display_name, password_hash, must_change_password, active, created_at) VALUES (?, ?, ?, ?, ?, 0, 1, ?)')
+        .bind('user_gekuscu', 'gekuscu', 'gekuscu@hotmail.com', 'G. Kuşçu', 'pbkdf2_sha256$310000$ibrQXG1RtfFLO_3-TZ2_gw$vDbH1Wx8Unw6exGFGczZkeRLStXJAOa0_6FB0xOPw7s', createdAt),
+      db.prepare('INSERT INTO users (id, username, email, display_name, password_hash, must_change_password, active, created_at) VALUES (?, ?, ?, ?, ?, 0, 1, ?)')
+        .bind('user_nafi4', 'nafi4', '', 'Nafi Çalışan 4', 'pbkdf2_sha256$310000$-56hHmLAiXyqwcSRIp3G9Q$UrxyJG9kz5F1gkcNrwV5fDFtLtARp5ypP4ysyQo0piw', createdAt),
     ]);
   }
   await db.prepare('DELETE FROM sessions WHERE expires_at <= ?').bind(Math.floor(Date.now() / 1000)).run();

@@ -6,7 +6,7 @@ export const users = sqliteTable('users', {
   email: text('email').notNull().default(''),
   displayName: text('display_name').notNull(),
   passwordHash: text('password_hash').notNull(),
-  mustChangePassword: integer('must_change_password', { mode: 'boolean' }).notNull().default(true),
+  mustChangePassword: integer('must_change_password', { mode: 'boolean' }).notNull().default(false),
   active: integer('active', { mode: 'boolean' }).notNull().default(true),
   createdAt: text('created_at').notNull(),
 }, (table) => [uniqueIndex('idx_users_username').on(table.username)]);
