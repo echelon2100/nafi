@@ -115,13 +115,13 @@ async function initialize(db: D1Database) {
     const createdAt = new Date().toISOString();
     await db.batch([
       db.prepare('INSERT INTO users (id, username, email, display_name, password_hash, must_change_password, active, created_at) VALUES (?, ?, ?, ?, ?, 0, 1, ?)')
-        .bind('user_furkan', 'furkan', 'furkanozcl112@gmail.com', 'Furkan', 'pbkdf2_sha256$310000$L8gA9GxOnABahPytWBkvXg$1XEkdXNNB9iWLGedQ87q9Pmd9V-97WWjAy82875ivLA', createdAt),
+        .bind('user_furkan', 'furkan', 'furkanozcl112@gmail.com', 'Furkan', 'pbkdf2_sha256$100000$uSptmnsgZfojI5KVCHSncg$_iFFZxYxufeCKyCCLe7eYHkldzKK8-M-fFuqBbr5_Ao', createdAt),
       db.prepare('INSERT INTO users (id, username, email, display_name, password_hash, must_change_password, active, created_at) VALUES (?, ?, ?, ?, ?, 0, 1, ?)')
-        .bind('user_sertug', 'sertug', 'sertugdincer@hotmail.com', 'Sertuğ Dinçer', 'pbkdf2_sha256$310000$3cozoNuATWNv-cQTYB5u4g$JSLDFA0Rvpz-7CA3hTu6VYiJ30bmG-mSSq_-I6wfB94', createdAt),
+        .bind('user_sertug', 'sertug', 'sertugdincer@hotmail.com', 'Sertuğ Dinçer', 'pbkdf2_sha256$100000$YkhC4wuO-u4aOL-ukz0piw$_T2OkJ2eINLyqO-8Bu1UMdKM8qWMsc_VC8yE5pQAfS0', createdAt),
       db.prepare('INSERT INTO users (id, username, email, display_name, password_hash, must_change_password, active, created_at) VALUES (?, ?, ?, ?, ?, 0, 1, ?)')
-        .bind('user_gekuscu', 'gekuscu', 'gekuscu@hotmail.com', 'G. Kuşçu', 'pbkdf2_sha256$310000$ibrQXG1RtfFLO_3-TZ2_gw$vDbH1Wx8Unw6exGFGczZkeRLStXJAOa0_6FB0xOPw7s', createdAt),
+        .bind('user_gekuscu', 'gekuscu', 'gekuscu@hotmail.com', 'G. Kuşçu', 'pbkdf2_sha256$100000$4xpkNdEFdqNOYuWvHVKW8g$_-aRhfduOf3YtfnN5NEh06m9pV7kT856PPtAZH9sJQc', createdAt),
       db.prepare('INSERT INTO users (id, username, email, display_name, password_hash, must_change_password, active, created_at) VALUES (?, ?, ?, ?, ?, 0, 1, ?)')
-        .bind('user_nafi4', 'nafi4', '', 'Nafi Çalışan 4', 'pbkdf2_sha256$310000$-56hHmLAiXyqwcSRIp3G9Q$UrxyJG9kz5F1gkcNrwV5fDFtLtARp5ypP4ysyQo0piw', createdAt),
+        .bind('user_nafi4', 'nafi4', '', 'Nafi Çalışan 4', 'pbkdf2_sha256$100000$DwDvsyuDyDmJ6swTquJYTg$NReyrLa6uE9eeDNoEaALt9znxIA7Q7nS1JEzeP3IVCA', createdAt),
     ]);
   }
   await db.prepare('DELETE FROM sessions WHERE expires_at <= ?').bind(Math.floor(Date.now() / 1000)).run();
