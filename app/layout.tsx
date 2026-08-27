@@ -8,6 +8,7 @@ const geist = Geist({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL('https://nafi-otomotiv-arac-yonetimi.furkanozcl112.chatgpt.site'),
   title: 'Nafi Otomotiv | Araç Yönetimi',
   description: 'Nafi Otomotiv araç, kusur, iş ve gider yönetimi.',
   applicationName: 'Nafi Otomotiv',
@@ -18,6 +19,18 @@ export const metadata: Metadata = {
     title: 'Nafi Otomotiv',
   },
   formatDetection: { telephone: false },
+  openGraph: {
+    title: 'Nafi Otomotiv | Araç Yönetimi',
+    description: 'Araç, kusur, yapılacak iş, not ve gider yönetimi.',
+    type: 'website',
+    images: [{ url: 'https://nafi-otomotiv-arac-yonetimi.furkanozcl112.chatgpt.site/og.png', width: 1672, height: 941, alt: 'Nafi Otomotiv Araç Yönetimi' }],
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'Nafi Otomotiv | Araç Yönetimi',
+    description: 'Araç, kusur, yapılacak iş, not ve gider yönetimi.',
+    images: ['https://nafi-otomotiv-arac-yonetimi.furkanozcl112.chatgpt.site/og.png'],
+  },
 };
 
 export const viewport: Viewport = {
