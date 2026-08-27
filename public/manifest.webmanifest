@@ -1,0 +1,14 @@
+{
+  "name": "Nafi Otomotiv Araç Yönetimi",
+  "short_name": "Nafi Otomotiv",
+  "description": "Araç, hata, yapılacak iş, not ve gider yönetimi.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f4f6f2",
+  "theme_color": "#102a26",
+  "lang": "tr",
+  "orientation": "portrait-primary",
+  "icons": [
+    { "src": "/icon", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

@@ -1,0 +1,266 @@
+'use client';
+
+import { FormEvent, useEffect, useMemo, useState } from 'react';
+
+type Vehicle = { id: string; plate: string; make: string; model: string; year: number; mileage: number; status: string; general_note: string; created_by: string; created_at: string };
+type Note = { id: string; vehicle_id: string; body: string; author: string; created_at: string };
+type Issue = { id: string; vehicle_id: string; title: string; category: string; severity: string; status: string; note: string; author: string; created_at: string };
+type Task = { id: string; vehicle_id: string; title: string; assignee: string; status: string; estimated_cost: number; note: string; author: string; created_at: string };
+type Expense = { id: string; vehicle_id: string; title: string; category: string; amount: number; occurred_on: string; note: string; author: string; created_at: string };
+type Data = { vehicles: Vehicle[]; notes: Note[]; issues: Issue[]; tasks: Task[]; expenses: Expense[] };
+type Tab = 'notes' | 'issues' | 'tasks' | 'expenses';
+type Modal = 'vehicle' | 'note' | 'issue' | 'task' | 'expense' | null;
+type InstallEvent = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> };
+
+const emptyData: Data = { vehicles: [], notes: [], issues: [], tasks: [], expenses: [] };
+const labels: Record<Exclude<Modal, null>, string> = {
+  vehicle: 'Yeni araç', note: 'Araç notu', issue: 'Hata veya kusur', task: 'Yapılacak iş', expense: 'Yeni gider',
+};
+
+export default function Dashboard() {
+  const [data, setData] = useState<Data>(emptyData);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [tab, setTab] = useState<Tab>('notes');
+  const [modal, setModal] = useState<Modal>(null);
+  const [search, setSearch] = useState('');
+  const [message, setMessage] = useState('');
+  const [installEvent, setInstallEvent] = useState<InstallEvent | null>(null);
+
+  const refresh = async () => {
+    const response = await fetch('/api/data', { cache: 'no-store' });
+    if (!response.ok) throw new Error('Kayıtlar yüklenemedi.');
+    setData(await response.json() as Data);
+  };
+
+  useEffect(() => {
+    refresh().catch((error: Error) => setMessage(error.message)).finally(() => setLoading(false));
+    if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => undefined);
+    const captureInstall = (event: Event) => { event.preventDefault(); setInstallEvent(event as InstallEvent); };
+    window.addEventListener('beforeinstallprompt', captureInstall);
+    return () => window.removeEventListener('beforeinstallprompt', captureInstall);
+  }, []);
+
+  const selected = data.vehicles.find((vehicle) => vehicle.id === selectedId) ?? null;
+  const vehicleData = useMemo(() => ({
+    notes: data.notes.filter((item) => item.vehicle_id === selectedId),
+    issues: data.issues.filter((item) => item.vehicle_id === selectedId),
+    tasks: data.tasks.filter((item) => item.vehicle_id === selectedId),
+    expenses: data.expenses.filter((item) => item.vehicle_id === selectedId),
+  }), [data, selectedId]);
+
+  const filteredVehicles = data.vehicles.filter((vehicle) =>
+    `${vehicle.plate} ${vehicle.make} ${vehicle.model}`.toLocaleLowerCase('tr-TR').includes(search.toLocaleLowerCase('tr-TR')),
+  );
+
+  const send = async (payload: Record<string, unknown>) => {
+    const response = await fetch('/api/data', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+    const result = await response.json() as { error?: string; id?: string };
+    if (!response.ok) throw new Error(result.error || 'İşlem tamamlanamadı.');
+    await refresh();
+    return result;
+  };
+
+  const submit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!modal) return;
+    setSaving(true);
+    const values = Object.fromEntries(new FormData(event.currentTarget).entries());
+    try {
+      const result = modal === 'vehicle'
+        ? await send({ action: 'addVehicle', ...values })
+        : await send({ action: 'addEntry', kind: modal, vehicleId: selectedId, ...values });
+      if (modal === 'vehicle' && result.id) setSelectedId(result.id);
+      setMessage('Kayıt başarıyla eklendi.');
+      setModal(null);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'İşlem tamamlanamadı.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const toggle = async (kind: 'issue' | 'task', id: string) => {
+    try { await send({ action: 'toggleEntry', kind, id }); }
+    catch (error) { setMessage(error instanceof Error ? error.message : 'Güncellenemedi.'); }
+  };
+
+  const updateStatus = async (status: string) => {
+    if (!selectedId) return;
+    try { await send({ action: 'updateVehicleStatus', vehicleId: selectedId, status }); }
+    catch (error) { setMessage(error instanceof Error ? error.message : 'Güncellenemedi.'); }
+  };
+
+  const removeVehicle = async () => {
+    if (!selected || !confirm(`${selected.plate} plakalı araç ve bağlı tüm kayıtlar kaldırılsın mı?`)) return;
+    try {
+      await send({ action: 'deleteVehicle', vehicleId: selected.id });
+      setSelectedId(null);
+      setMessage('Araç kaldırıldı.');
+    } catch (error) { setMessage(error instanceof Error ? error.message : 'Araç kaldırılamadı.'); }
+  };
+
+  if (selected) {
+    const total = vehicleData.expenses.reduce((sum, item) => sum + item.amount, 0);
+    const openIssues = vehicleData.issues.filter((item) => item.status !== 'Giderildi').length;
+    const openTasks = vehicleData.tasks.filter((item) => item.status !== 'Tamamlandı').length;
+    return (
+      <main className="app-shell detail-shell">
+        <header className="detail-topbar">
+          <button className="back-button" onClick={() => setSelectedId(null)} aria-label="Araçlara dön">‹</button>
+          <div className="detail-brand">NAFİ OTOMOTİV</div>
+          <button className="more-button" onClick={removeVehicle} aria-label="Aracı kaldır">···</button>
+        </header>
+
+        <section className="vehicle-hero">
+          <div className="hero-line">
+            <span className="plate plate-large">{selected.plate}</span>
+            <select className={`status-select ${statusClass(selected.status)}`} value={selected.status} onChange={(event) => updateStatus(event.target.value)} aria-label="Araç durumu">
+              <option>Yeni alındı</option><option>İşlemde</option><option>Hazır</option><option>Satıldı</option>
+            </select>
+          </div>
+          <h1>{selected.make} {selected.model}</h1>
+          <p>{selected.year} model <i /> {formatNumber(selected.mileage)} km</p>
+          {selected.general_note && <div className="general-note">{selected.general_note}</div>}
+        </section>
+
+        <section className="detail-summary">
+          <article><span>Açık hata</span><strong>{openIssues}</strong></article>
+          <article><span>Bekleyen iş</span><strong>{openTasks}</strong></article>
+          <article className="total-expense"><span>Toplam gider</span><strong>{formatMoney(total)}</strong></article>
+        </section>
+
+        <nav className="tabbar" aria-label="Araç bölümleri">
+          <TabButton active={tab === 'notes'} count={vehicleData.notes.length} onClick={() => setTab('notes')}>Notlar</TabButton>
+          <TabButton active={tab === 'issues'} count={vehicleData.issues.length} onClick={() => setTab('issues')}>Hatalar</TabButton>
+          <TabButton active={tab === 'tasks'} count={vehicleData.tasks.length} onClick={() => setTab('tasks')}>Yapılacaklar</TabButton>
+          <TabButton active={tab === 'expenses'} count={vehicleData.expenses.length} onClick={() => setTab('expenses')}>Giderler</TabButton>
+        </nav>
+
+        <section className="records">
+          <div className="records-heading">
+            <div><p>{tabTitle(tab)}</p><span>{tabSubtitle(tab)}</span></div>
+            <button className="small-add" onClick={() => setModal(tab.slice(0, -1) as Modal)}>＋ Ekle</button>
+          </div>
+          {tab === 'notes' && <Notes items={vehicleData.notes} />}
+          {tab === 'issues' && <Issues items={vehicleData.issues} onToggle={(id) => toggle('issue', id)} />}
+          {tab === 'tasks' && <Tasks items={vehicleData.tasks} onToggle={(id) => toggle('task', id)} />}
+          {tab === 'expenses' && <Expenses items={vehicleData.expenses} />}
+        </section>
+
+        {modal && <EntryModal type={modal} saving={saving} onClose={() => setModal(null)} onSubmit={submit} />}
+        {message && <Toast message={message} onClose={() => setMessage('')} />}
+      </main>
+    );
+  }
+
+  const totalExpenses = data.expenses.reduce((sum, item) => sum + item.amount, 0);
+  return (
+    <main className="app-shell">
+      <header className="topbar">
+        <div className="brand-mark" aria-hidden="true">N</div>
+        <div className="brand-copy"><span>NAFİ OTOMOTİV</span><small>Araç Yönetimi</small></div>
+        {installEvent && <button className="install-button" onClick={async () => { await installEvent.prompt(); const choice = await installEvent.userChoice; if (choice.outcome === 'accepted') setInstallEvent(null); }}>↓ Kur</button>}
+        <div className="team-pill"><span /><span /><span /><span />4 kişi</div>
+      </header>
+      <section className="page-heading">
+        <div><p className="eyebrow">{today()}</p><h1>Araçlar</h1><p className="subtitle">Tüm araçların güncel durumunu tek yerde yönetin.</p></div>
+        <button className="primary-button" onClick={() => setModal('vehicle')}><span>＋</span> Araç ekle</button>
+      </section>
+      <section className="summary-grid" aria-label="Araç özeti">
+        <article><strong>{data.vehicles.length}</strong><span>Toplam araç</span></article>
+        <article><strong>{data.vehicles.filter((item) => item.status === 'İşlemde').length}</strong><span>İşlemde</span></article>
+        <article><strong>{formatMoney(totalExpenses)}</strong><span>Toplam gider</span></article>
+      </section>
+      <label className="search-box"><span aria-hidden="true">⌕</span><input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Plaka, marka veya model ara" /></label>
+      <div className="section-title"><h2>Araç listesi</h2><span>{filteredVehicles.length} araç</span></div>
+      {loading ? <LoadingCards /> : filteredVehicles.length ? (
+        <section className="vehicle-list">
+          {filteredVehicles.map((vehicle) => {
+            const issues = data.issues.filter((item) => item.vehicle_id === vehicle.id && item.status !== 'Giderildi').length;
+            const tasks = data.tasks.filter((item) => item.vehicle_id === vehicle.id && item.status !== 'Tamamlandı').length;
+            const expense = data.expenses.filter((item) => item.vehicle_id === vehicle.id).reduce((sum, item) => sum + item.amount, 0);
+            return (
+              <button className="vehicle-card" key={vehicle.id} onClick={() => { setSelectedId(vehicle.id); setTab('notes'); }}>
+                <div className="vehicle-card-top"><span className="plate">{vehicle.plate}</span><span className={`status ${statusClass(vehicle.status)}`}>{vehicle.status}</span></div>
+                <h3>{vehicle.make} {vehicle.model}</h3><p>{vehicle.year} • {formatNumber(vehicle.mileage)} km</p>
+                <div className="vehicle-stats"><span><b>{issues}</b>Açık hata</span><span><b>{tasks}</b>Yapılacak</span><span className="expense"><b>{formatMoney(expense)}</b>Gider</span></div><span className="card-arrow">›</span>
+              </button>
+            );
+          })}
+        </section>
+      ) : (
+        <section className="empty-state"><div className="empty-symbol">N</div><h2>{search ? 'Araç bulunamadı' : 'İlk aracınızı ekleyin'}</h2><p>{search ? 'Arama ifadesini değiştirerek tekrar deneyin.' : 'Plaka ve temel araç bilgilerini kaydederek yönetmeye başlayın.'}</p>{!search && <button className="primary-button" onClick={() => setModal('vehicle')}>＋ Araç ekle</button>}</section>
+      )}
+      <nav className="bottom-nav" aria-label="Ana menü"><button className="active"><span>▦</span>Araçlar</button><button onClick={() => setMessage('Tüm işler araç kartlarında yer alıyor.')}><span>✓</span>İşler</button><button className="nav-add" onClick={() => setModal('vehicle')} aria-label="Yeni araç ekle">＋</button><button onClick={() => setMessage(`Toplam gider: ${formatMoney(totalExpenses)}`)}><span>₺</span>Giderler</button><button onClick={() => setMessage('Nafi Otomotiv • 4 çalışan')}><span>☰</span>Menü</button></nav>
+      {modal && <EntryModal type={modal} saving={saving} onClose={() => setModal(null)} onSubmit={submit} />}
+      {message && <Toast message={message} onClose={() => setMessage('')} />}
+    </main>
+  );
+}
+
+function TabButton({ active, count, onClick, children }: { active: boolean; count: number; onClick: () => void; children: React.ReactNode }) {
+  return <button className={active ? 'active' : ''} onClick={onClick}>{children}<b>{count}</b></button>;
+}
+
+function Notes({ items }: { items: Note[] }) {
+  if (!items.length) return <EmptyRecord text="Bu araç için henüz not eklenmedi." />;
+  return <div className="record-list">{items.map((item) => <article className="record-card note-card" key={item.id}><p>{item.body}</p><RecordMeta author={item.author} date={item.created_at} /></article>)}</div>;
+}
+
+function Issues({ items, onToggle }: { items: Issue[]; onToggle: (id: string) => void }) {
+  if (!items.length) return <EmptyRecord text="Kayıtlı hata veya kusur bulunmuyor." />;
+  return <div className="record-list">{items.map((item) => <article className={`record-card ${item.status === 'Giderildi' ? 'record-done' : ''}`} key={item.id}><div className="record-title"><button className="check-button" onClick={() => onToggle(item.id)}>{item.status === 'Giderildi' ? '✓' : ''}</button><div><h3>{item.title}</h3><div className="record-tags"><span>{item.category}</span><span className={`severity ${item.severity === 'Acil' ? 'urgent' : ''}`}>{item.severity}</span></div></div></div>{item.note && <p>{item.note}</p>}<RecordMeta author={item.author} date={item.created_at} /></article>)}</div>;
+}
+
+function Tasks({ items, onToggle }: { items: Task[]; onToggle: (id: string) => void }) {
+  if (!items.length) return <EmptyRecord text="Bu araç için yapılacak iş bulunmuyor." />;
+  return <div className="record-list">{items.map((item) => <article className={`record-card ${item.status === 'Tamamlandı' ? 'record-done' : ''}`} key={item.id}><div className="record-title"><button className="check-button" onClick={() => onToggle(item.id)}>{item.status === 'Tamamlandı' ? '✓' : ''}</button><div><h3>{item.title}</h3><div className="record-tags"><span>Sorumlu: {item.assignee}</span>{item.estimated_cost > 0 && <span>{formatMoney(item.estimated_cost)}</span>}</div></div></div>{item.note && <p>{item.note}</p>}<RecordMeta author={item.author} date={item.created_at} /></article>)}</div>;
+}
+
+function Expenses({ items }: { items: Expense[] }) {
+  if (!items.length) return <EmptyRecord text="Bu araç için henüz gider girilmedi." />;
+  return <div className="record-list">{items.map((item) => <article className="record-card expense-card" key={item.id}><div><span className="expense-icon">₺</span><div><h3>{item.title}</h3><span>{item.category} • {formatDate(item.occurred_on)}</span></div><strong>{formatMoney(item.amount)}</strong></div>{item.note && <p>{item.note}</p>}<RecordMeta author={item.author} date={item.created_at} /></article>)}</div>;
+}
+
+function RecordMeta({ author, date }: { author: string; date: string }) {
+  return <small><span>{initials(author)}</span>{author} • {formatDate(date)}</small>;
+}
+
+function EmptyRecord({ text }: { text: string }) {
+  return <div className="empty-record"><span>＋</span><p>{text}</p></div>;
+}
+
+function EntryModal({ type, saving, onClose, onSubmit }: { type: Exclude<Modal, null>; saving: boolean; onClose: () => void; onSubmit: (event: FormEvent<HTMLFormElement>) => void }) {
+  return <div className="modal-backdrop" onMouseDown={(event) => event.target === event.currentTarget && onClose()}><section className="modal-sheet"><div className="sheet-handle" /><header><div><p>NAFİ OTOMOTİV</p><h2>{labels[type]}</h2></div><button type="button" onClick={onClose}>×</button></header><form onSubmit={onSubmit}>
+    {type === 'vehicle' && <><Field label="Plaka"><input name="plate" placeholder="34 ABC 123" required autoFocus /></Field><div className="form-row"><Field label="Marka"><input name="make" placeholder="Renault" required /></Field><Field label="Model"><input name="model" placeholder="Clio 1.0 TCe" required /></Field></div><div className="form-row"><Field label="Model yılı"><input name="year" type="number" min="1950" max="2100" placeholder="2021" required /></Field><Field label="Kilometre"><input name="mileage" type="number" min="0" placeholder="82450" required /></Field></div><Field label="Araç durumu"><select name="status"><option>Yeni alındı</option><option>İşlemde</option><option>Hazır</option><option>Satıldı</option></select></Field><Field label="Genel not" optional><textarea name="generalNote" placeholder="Araç hakkında kısa bilgi..." /></Field></>}
+    {type === 'note' && <Field label="Not"><textarea name="body" placeholder="Araçla ilgili notunuzu yazın..." required autoFocus /></Field>}
+    {type === 'issue' && <><Field label="Hata veya kusur"><input name="title" placeholder="Örn. Sağ ön kapıda çizik" required autoFocus /></Field><div className="form-row"><Field label="Kategori"><select name="category"><option>Mekanik</option><option>Kaporta</option><option>Elektrik</option><option>İç / dış görünüm</option><option>Diğer</option></select></Field><Field label="Önem"><select name="severity"><option>Normal</option><option>Acil</option><option>Düşük</option></select></Field></div><Field label="Açıklama" optional><textarea name="note" placeholder="Ek bilgi..." /></Field></>}
+    {type === 'task' && <><Field label="Yapılacak iş"><input name="title" placeholder="Örn. Yağ ve filtre değişimi" required autoFocus /></Field><div className="form-row"><Field label="Sorumlu"><input name="assignee" placeholder="Çalışan adı" /></Field><Field label="Tahmini gider"><input name="estimatedCost" type="number" min="0" placeholder="0" /></Field></div><Field label="Açıklama" optional><textarea name="note" placeholder="İşle ilgili not..." /></Field></>}
+    {type === 'expense' && <><Field label="Gider açıklaması"><input name="title" placeholder="Örn. Yağ bakımı" required autoFocus /></Field><div className="form-row"><Field label="Kategori"><select name="category"><option>Mekanik</option><option>Kaporta / boya</option><option>Parça</option><option>İşçilik</option><option>Ekspertiz</option><option>Noter</option><option>Diğer</option></select></Field><Field label="Tutar"><input name="amount" type="number" min="1" placeholder="0" required /></Field></div><Field label="Tarih"><input name="occurredOn" type="date" defaultValue={new Date().toISOString().slice(0, 10)} required /></Field><Field label="Açıklama" optional><textarea name="note" placeholder="Gider hakkında ek bilgi..." /></Field></>}
+    <button className="submit-button" disabled={saving}>{saving ? 'Kaydediliyor…' : 'Kaydet'}</button>
+  </form></section></div>;
+}
+
+function Field({ label, optional, children }: { label: string; optional?: boolean; children: React.ReactNode }) {
+  return <label className="form-field"><span>{label}{optional && <em>İsteğe bağlı</em>}</span>{children}</label>;
+}
+
+function Toast({ message, onClose }: { message: string; onClose: () => void }) {
+  useEffect(() => { const timer = setTimeout(onClose, 3200); return () => clearTimeout(timer); }, [onClose]);
+  return <button className="toast" onClick={onClose}>{message}<span>×</span></button>;
+}
+
+function LoadingCards() {
+  return <div className="loading-list"><i /><i /><i /></div>;
+}
+
+function formatMoney(value: number) { return `${new Intl.NumberFormat('tr-TR').format(value)} ₺`; }
+function formatNumber(value: number) { return new Intl.NumberFormat('tr-TR').format(value); }
+function formatDate(value: string) { return new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(value)); }
+function today() { return new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'long', weekday: 'long' }).format(new Date()); }
+function initials(name: string) { return name.split(/[\s@.]+/).filter(Boolean).slice(0, 2).map((part) => part[0].toLocaleUpperCase('tr-TR')).join(''); }
+function statusClass(status: string) { return status === 'Hazır' ? 'status-ready' : status === 'İşlemde' ? 'status-progress' : status === 'Satıldı' ? 'status-sold' : 'status-new'; }
+function tabTitle(tab: Tab) { return ({ notes: 'Araç notları', issues: 'Hata ve kusurlar', tasks: 'Yapılacak işler', expenses: 'Araç giderleri' })[tab]; }
+function tabSubtitle(tab: Tab) { return ({ notes: 'Ekip tarafından eklenen bilgiler', issues: 'Kontrol edilmesi gereken noktalar', tasks: 'Tamamlanmayı bekleyen işlemler', expenses: 'Araca yapılan tüm harcamalar' })[tab]; }
