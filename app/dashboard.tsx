@@ -2,21 +2,23 @@
 
 import { FormEvent, useEffect, useMemo, useState } from 'react';
 
-type Vehicle = { id: string; plate: string; make: string; model: string; year: number; mileage: number; status: string; general_note: string; created_by: string; created_at: string };
+type Vehicle = { id: string; plate: string; make: string; model: string; year: number; mileage: number; color: string; status: string; general_note: string; created_by: string; created_at: string };
 type Note = { id: string; vehicle_id: string; body: string; author: string; created_at: string };
 type Issue = { id: string; vehicle_id: string; title: string; category: string; severity: string; status: string; note: string; author: string; created_at: string };
 type Task = { id: string; vehicle_id: string; title: string; assignee: string; status: string; estimated_cost: number; note: string; author: string; created_at: string };
 type Expense = { id: string; vehicle_id: string; title: string; category: string; amount: number; occurred_on: string; note: string; author: string; created_at: string };
 type Data = { vehicles: Vehicle[]; notes: Note[]; issues: Issue[]; tasks: Task[]; expenses: Expense[] };
-type Tab = 'notes' | 'issues' | 'tasks' | 'expenses';
-type Modal = 'vehicle' | 'note' | 'issue' | 'task' | 'expense' | null;
+type Tab = 'notes' | 'tasks' | 'expenses';
+type Modal = 'vehicle' | 'note' | 'task' | 'expense' | null;
 type InstallEvent = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> };
 type CurrentUser = { id: string; username: string; email: string; displayName: string; mustChangePassword: boolean };
 
 const emptyData: Data = { vehicles: [], notes: [], issues: [], tasks: [], expenses: [] };
 const labels: Record<Exclude<Modal, null>, string> = {
-  vehicle: 'Yeni araç', note: 'Araç notu', issue: 'Hata veya kusur', task: 'Yapılacak iş', expense: 'Yeni gider',
+  vehicle: 'Yeni araç ekle', note: 'Araç notu ekle', task: 'Yapılacak iş ekle', expense: 'Yeni araç gideri ekle',
 };
+
+const vehicleColors = ['Beyaz', 'Siyah', 'Gri', 'Gümüş', 'Kırmızı', 'Mavi', 'Lacivert', 'Yeşil', 'Sarı', 'Turuncu', 'Kahverengi'];
 
 export default function Dashboard() {
   const [data, setData] = useState<Data>(emptyData);
@@ -95,7 +97,7 @@ export default function Dashboard() {
     }
   };
 
-  const toggle = async (kind: 'issue' | 'task', id: string) => {
+  const toggle = async (kind: 'task', id: string) => {
     try { await send({ action: 'toggleEntry', kind, id, vehicleId: selectedId }); }
     catch (error) { setMessage(error instanceof Error ? error.message : 'Güncellenemedi.'); }
   };
@@ -142,39 +144,41 @@ export default function Dashboard() {
 
   if (selected) {
     const total = vehicleData.expenses.reduce((sum, item) => sum + item.amount, 0);
-    const openIssues = vehicleData.issues.filter((item) => item.status !== 'Giderildi').length;
     const openTasks = vehicleData.tasks.filter((item) => item.status !== 'Tamamlandı').length;
     return (
       <main className="app-shell detail-shell">
         <header className="detail-topbar">
           <button className="back-button" onClick={() => setSelectedId(null)} aria-label="Araçlara dön">‹</button>
           <div className="detail-brand">NAFİ OTOMOTİV</div>
-          <button className="more-button" onClick={removeVehicle} aria-label="Aracı kaldır">···</button>
+          <button className="more-button" onClick={removeVehicle} title="Aracı kaldır" aria-label="Aracı kaldır">🗑</button>
         </header>
 
         <section className="vehicle-hero">
           <div className="hero-line">
-            <span className="plate plate-large">{selected.plate}</span>
+            <div className="plate-tr plate-large"><span className="plate-flag">TR</span><span className="plate-number">{selected.plate}</span></div>
             <select className={`status-select ${statusClass(selected.status)}`} value={selected.status} onChange={(event) => updateStatus(event.target.value)} aria-label="Araç durumu">
-              <option>Yeni alındı</option><option>İşlemde</option><option>Hazır</option><option>Satıldı</option>
+              <option>Yeni alındı</option><option>Hazır</option><option>Satıldı</option>
             </select>
           </div>
           <h1>{selected.make} {selected.model}</h1>
-          <p>{selected.year} model <i /> {formatNumber(selected.mileage)} km</p>
-          {selected.general_note && <div className="general-note">{selected.general_note}</div>}
+          <p>{selected.year} model <i /> {formatNumber(selected.mileage)} km <i /> <span className="color-inline"><span style={{ background: colorHex(selected.color) }} />{selected.color || 'Belirtilmedi'}</span></p>
+          {selected.general_note && (
+            <div className="general-note">
+              <strong>⚠️ Hata, Kusur ve Ekspertiz Notu</strong>
+              <p>{selected.general_note}</p>
+            </div>
+          )}
         </section>
 
         <section className="detail-summary">
-          <article><span>Açık hata</span><strong>{openIssues}</strong></article>
           <article><span>Bekleyen iş</span><strong>{openTasks}</strong></article>
-          <article className="total-expense"><span>Toplam gider</span><strong>{formatMoney(total)}</strong></article>
+          <article className="total-expense"><span>Araç giderleri</span><strong>{formatMoney(total)}</strong></article>
         </section>
 
         <nav className="tabbar" aria-label="Araç bölümleri">
           <TabButton active={tab === 'notes'} count={vehicleData.notes.length} onClick={() => setTab('notes')}>Notlar</TabButton>
-          <TabButton active={tab === 'issues'} count={vehicleData.issues.length} onClick={() => setTab('issues')}>Hatalar</TabButton>
           <TabButton active={tab === 'tasks'} count={vehicleData.tasks.length} onClick={() => setTab('tasks')}>Yapılacaklar</TabButton>
-          <TabButton active={tab === 'expenses'} count={vehicleData.expenses.length} onClick={() => setTab('expenses')}>Giderler</TabButton>
+          <TabButton active={tab === 'expenses'} count={vehicleData.expenses.length} onClick={() => setTab('expenses')}>Araç giderleri</TabButton>
         </nav>
 
         <section className="records">
@@ -183,7 +187,6 @@ export default function Dashboard() {
             <button className="small-add" onClick={() => setModal(tab.slice(0, -1) as Modal)}>＋ Ekle</button>
           </div>
           {tab === 'notes' && <Notes items={vehicleData.notes} />}
-          {tab === 'issues' && <Issues items={vehicleData.issues} onToggle={(id) => toggle('issue', id)} />}
           {tab === 'tasks' && <Tasks items={vehicleData.tasks} onToggle={(id) => toggle('task', id)} />}
           {tab === 'expenses' && <Expenses items={vehicleData.expenses} />}
         </section>
@@ -201,38 +204,87 @@ export default function Dashboard() {
         <div className="brand-mark" aria-hidden="true">N</div>
         <div className="brand-copy"><span>NAFİ OTOMOTİV</span><small>Araç Yönetimi</small></div>
         {installEvent && <button className="install-button" onClick={async () => { await installEvent.prompt(); const choice = await installEvent.userChoice; if (choice.outcome === 'accepted') setInstallEvent(null); }}>↓ Kur</button>}
-        <button className="user-chip" onClick={logout} title="Güvenli çıkış"><b>{initials(currentUser.displayName)}</b><span>{currentUser.displayName}</span><small>Çıkış</small></button>
+        
+        <div className="account-actions">
+          <div className="user-badge" title={currentUser.displayName}>
+            <b>{initials(currentUser.displayName)}</b>
+            <div className="user-info">
+              <span className="user-name">{currentUser.displayName}</span>
+              <small className="user-role">Ekip Üyesi</small>
+            </div>
+          </div>
+          <button className="logout-button" onClick={logout} title="Güvenli Çıkış Yap">
+            <span className="logout-icon" aria-hidden="true">🚪</span>
+            <span className="logout-text">Çıkış yap</span>
+          </button>
+        </div>
       </header>
+
       <section className="page-heading">
-        <div><p className="eyebrow">{today()}</p><h1>Araçlar</h1><p className="subtitle">Tüm araçların güncel durumunu tek yerde yönetin.</p></div>
+        <div><p className="eyebrow">{today()}</p><h1>Araçlar</h1><p className="subtitle">Tüm araçların güncel durumunu tek yerden yönetin.</p></div>
         <button className="primary-button" onClick={() => setModal('vehicle')}><span>＋</span> Araç ekle</button>
       </section>
+
       <section className="summary-grid" aria-label="Araç özeti">
         <article><strong>{data.vehicles.length}</strong><span>Toplam araç</span></article>
-        <article><strong>{data.vehicles.filter((item) => item.status === 'İşlemde').length}</strong><span>İşlemde</span></article>
         <article><strong>{formatMoney(totalExpenses)}</strong><span>Toplam gider</span></article>
       </section>
-      <label className="search-box"><span aria-hidden="true">⌕</span><input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Plaka, marka veya model ara" /></label>
-      <div className="section-title"><h2>Araç listesi</h2><span>{filteredVehicles.length} araç</span></div>
+
+      <label className="search-box">
+        <span aria-hidden="true">⌕</span>
+        <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Plaka, marka veya model ara..." />
+      </label>
+
+      <div className="section-title">
+        <h2>Araç listesi</h2>
+        <span>{filteredVehicles.length} araç kayıtlı</span>
+      </div>
+
       {loading ? <LoadingCards /> : filteredVehicles.length ? (
         <section className="vehicle-list">
           {filteredVehicles.map((vehicle) => {
-            const issues = data.issues.filter((item) => item.vehicle_id === vehicle.id && item.status !== 'Giderildi').length;
             const tasks = data.tasks.filter((item) => item.vehicle_id === vehicle.id && item.status !== 'Tamamlandı').length;
             const expense = data.expenses.filter((item) => item.vehicle_id === vehicle.id).reduce((sum, item) => sum + item.amount, 0);
             return (
               <button className="vehicle-card" key={vehicle.id} onClick={() => { setSelectedId(vehicle.id); setTab('notes'); }}>
-                <div className="vehicle-card-top"><span className="plate">{vehicle.plate}</span><span className={`status ${statusClass(vehicle.status)}`}>{vehicle.status}</span></div>
-                <h3>{vehicle.make} {vehicle.model}</h3><p>{vehicle.year} • {formatNumber(vehicle.mileage)} km</p>
-                <div className="vehicle-stats"><span><b>{issues}</b>Açık hata</span><span><b>{tasks}</b>Yapılacak</span><span className="expense"><b>{formatMoney(expense)}</b>Gider</span></div><span className="card-arrow">›</span>
+                <div className="vehicle-card-top">
+                  <div className="plate-tr"><span className="plate-flag">TR</span><span className="plate-number">{vehicle.plate}</span></div>
+                  <span className={`status ${statusClass(vehicle.status)}`}>{vehicle.status}</span>
+                </div>
+
+                <h3>{vehicle.make} {vehicle.model}</h3>
+                <p>📅 {vehicle.year} model • 🛣️ {formatNumber(vehicle.mileage)} km</p>
+                
+                <div className="vehicle-color">
+                  <span style={{ background: colorHex(vehicle.color) }} />
+                  {vehicle.color || 'Belirtilmedi'}
+                </div>
+
+                {vehicle.general_note && (
+                  <div className="vehicle-note-preview">
+                    <span className="note-preview-title">⚠️ Hata / Kusur Notu:</span>
+                    <p>{vehicle.general_note}</p>
+                  </div>
+                )}
+
+                <div className="vehicle-stats">
+                  <span><b>{tasks}</b>Yapılacak iş</span>
+                  <span className="expense"><b>{formatMoney(expense)}</b>Araç Giderleri</span>
+                </div>
+                <span className="card-arrow" aria-hidden="true">›</span>
               </button>
             );
           })}
         </section>
       ) : (
-        <section className="empty-state"><div className="empty-symbol">N</div><h2>{search ? 'Araç bulunamadı' : 'İlk aracınızı ekleyin'}</h2><p>{search ? 'Arama ifadesini değiştirerek tekrar deneyin.' : 'Plaka ve temel araç bilgilerini kaydederek yönetmeye başlayın.'}</p>{!search && <button className="primary-button" onClick={() => setModal('vehicle')}>＋ Araç ekle</button>}</section>
+        <section className="empty-state">
+          <div className="empty-symbol">N</div>
+          <h2>{search ? 'Araç bulunamadı' : 'İlk aracınızı ekleyin'}</h2>
+          <p>{search ? 'Arama ifadesini değiştirerek tekrar deneyin.' : 'Plaka, renk ve araç bilgilerini kaydederek yönetmeye başlayın.'}</p>
+          {!search && <button className="primary-button" onClick={() => setModal('vehicle')}>＋ Araç ekle</button>}
+        </section>
       )}
-      <nav className="bottom-nav" aria-label="Ana menü"><button className="active"><span>▦</span>Araçlar</button><button onClick={() => setMessage('Tüm işler araç kartlarında yer alıyor.')}><span>✓</span>İşler</button><button className="nav-add" onClick={() => setModal('vehicle')} aria-label="Yeni araç ekle">＋</button><button onClick={() => setMessage(`Toplam gider: ${formatMoney(totalExpenses)}`)}><span>₺</span>Giderler</button><button onClick={() => setMessage('Nafi Otomotiv • 4 çalışan')}><span>☰</span>Menü</button></nav>
+
       {modal && <EntryModal type={modal} saving={saving} onClose={() => setModal(null)} onSubmit={submit} />}
       {message && <Toast message={message} onClose={() => setMessage('')} />}
     </main>
@@ -264,7 +316,7 @@ function ChangePasswordScreen({ user, onChange, onLogout }: { user: CurrentUser;
     catch (problem) { setError(problem instanceof Error ? problem.message : 'Parola değiştirilemedi.'); }
     finally { setBusy(false); }
   };
-  return <main className="auth-page"><section className="auth-card"><div className="auth-brand"><div className="brand-mark">N</div><div><strong>NAFİ OTOMOTİV</strong><span>İlk giriş güvenliği</span></div></div><div className="auth-copy"><p>MERHABA, {user.displayName.toLocaleUpperCase('tr-TR')}</p><h1>Kendi parolanızı oluşturun.</h1><span>Geçici parolanız yalnızca ilk giriş içindir. Yeni parolanız en az 10 karakter, büyük-küçük harf ve rakam içermeli.</span></div><form onSubmit={submitChange}><Field label="Geçici parola"><input name="currentPassword" type="password" autoComplete="current-password" required autoFocus /></Field><Field label="Yeni parola"><input name="newPassword" type="password" autoComplete="new-password" minLength={10} required /></Field><Field label="Yeni parola tekrar"><input name="repeatPassword" type="password" autoComplete="new-password" minLength={10} required /></Field>{error && <div className="auth-error">{error}</div>}<button className="submit-button" disabled={busy}>{busy ? 'Kaydediliyor…' : 'Parolayı kaydet ve devam et'}</button><button type="button" className="text-button" onClick={onLogout}>Farklı kullanıcıyla giriş yap</button></form></section></main>;
+  return <main className="auth-page"><section className="auth-card"><div className="auth-brand"><div className="brand-mark">N</div><div><strong>NAFİ OTOMOTİV</strong><span>İlk giriş güvenliği</span></div></div><div className="auth-copy"><p>MERHABA, {user.displayName.toLocaleUpperCase('tr-TR')}</p><h1>Kendi parolanızı oluşturun.</h1><span>Geçici parolanız yalnızca ilk giriş içindir. Yeni parolanız en az 10 karakter, büyük-küçük harf ve rakam içermeli.</span></div><form onSubmit={submitChange}><Field label="Geçici parola"><input name="currentPassword" type="password" autoComplete="current-password" required autoFocus /></Field><Field label="Yeni parola"><input name="newPassword" type="password" autoComplete="new-password" minLength={10} required /></Field><Field label="Yeni parola tekrar"><input name="repeatPassword" type="password" autoComplete="new-password" minLength={10} required /></Field>{error && <div className="auth-error">{error}</div>}<button className="submit-button" disabled={busy}>{busy ? 'Kaydedildiği…' : 'Parolayı kaydet ve devam et'}</button><button type="button" className="text-button" onClick={onLogout}>Farklı kullanıcıyla giriş yap</button></form></section></main>;
 }
 
 function TabButton({ active, count, onClick, children }: { active: boolean; count: number; onClick: () => void; children: React.ReactNode }) {
@@ -272,13 +324,8 @@ function TabButton({ active, count, onClick, children }: { active: boolean; coun
 }
 
 function Notes({ items }: { items: Note[] }) {
-  if (!items.length) return <EmptyRecord text="Bu araç için henüz not eklenmedi." />;
+  if (!items.length) return <EmptyRecord text="Bu araç için henüz ekstra not eklenmedi." />;
   return <div className="record-list">{items.map((item) => <article className="record-card note-card" key={item.id}><p>{item.body}</p><RecordMeta author={item.author} date={item.created_at} /></article>)}</div>;
-}
-
-function Issues({ items, onToggle }: { items: Issue[]; onToggle: (id: string) => void }) {
-  if (!items.length) return <EmptyRecord text="Kayıtlı hata veya kusur bulunmuyor." />;
-  return <div className="record-list">{items.map((item) => <article className={`record-card ${item.status === 'Giderildi' ? 'record-done' : ''}`} key={item.id}><div className="record-title"><button className="check-button" onClick={() => onToggle(item.id)}>{item.status === 'Giderildi' ? '✓' : ''}</button><div><h3>{item.title}</h3><div className="record-tags"><span>{item.category}</span><span className={`severity ${item.severity === 'Acil' ? 'urgent' : ''}`}>{item.severity}</span></div></div></div>{item.note && <p>{item.note}</p>}<RecordMeta author={item.author} date={item.created_at} /></article>)}</div>;
 }
 
 function Tasks({ items, onToggle }: { items: Task[]; onToggle: (id: string) => void }) {
@@ -300,14 +347,126 @@ function EmptyRecord({ text }: { text: string }) {
 }
 
 function EntryModal({ type, saving, onClose, onSubmit }: { type: Exclude<Modal, null>; saving: boolean; onClose: () => void; onSubmit: (event: FormEvent<HTMLFormElement>) => void }) {
-  return <div className="modal-backdrop" onMouseDown={(event) => event.target === event.currentTarget && onClose()}><section className="modal-sheet"><div className="sheet-handle" /><header><div><p>NAFİ OTOMOTİV</p><h2>{labels[type]}</h2></div><button type="button" onClick={onClose}>×</button></header><form onSubmit={onSubmit}>
-    {type === 'vehicle' && <><Field label="Plaka"><input name="plate" placeholder="34 ABC 123" required autoFocus /></Field><div className="form-row"><Field label="Marka"><input name="make" placeholder="Renault" required /></Field><Field label="Model"><input name="model" placeholder="Clio 1.0 TCe" required /></Field></div><div className="form-row"><Field label="Model yılı"><input name="year" type="number" min="1950" max="2100" placeholder="2021" required /></Field><Field label="Kilometre"><input name="mileage" type="number" min="0" placeholder="82450" required /></Field></div><Field label="Araç durumu"><select name="status"><option>Yeni alındı</option><option>İşlemde</option><option>Hazır</option><option>Satıldı</option></select></Field><Field label="Genel not" optional><textarea name="generalNote" placeholder="Araç hakkında kısa bilgi..." /></Field></>}
-    {type === 'note' && <Field label="Not"><textarea name="body" placeholder="Araçla ilgili notunuzu yazın..." required autoFocus /></Field>}
-    {type === 'issue' && <><Field label="Hata veya kusur"><input name="title" placeholder="Örn. Sağ ön kapıda çizik" required autoFocus /></Field><div className="form-row"><Field label="Kategori"><select name="category"><option>Mekanik</option><option>Kaporta</option><option>Elektrik</option><option>İç / dış görünüm</option><option>Diğer</option></select></Field><Field label="Önem"><select name="severity"><option>Normal</option><option>Acil</option><option>Düşük</option></select></Field></div><Field label="Açıklama" optional><textarea name="note" placeholder="Ek bilgi..." /></Field></>}
-    {type === 'task' && <><Field label="Yapılacak iş"><input name="title" placeholder="Örn. Yağ ve filtre değişimi" required autoFocus /></Field><div className="form-row"><Field label="Sorumlu"><input name="assignee" placeholder="Çalışan adı" /></Field><Field label="Tahmini gider"><input name="estimatedCost" type="number" min="0" placeholder="0" /></Field></div><Field label="Açıklama" optional><textarea name="note" placeholder="İşle ilgili not..." /></Field></>}
-    {type === 'expense' && <><Field label="Gider açıklaması"><input name="title" placeholder="Örn. Yağ bakımı" required autoFocus /></Field><div className="form-row"><Field label="Kategori"><select name="category"><option>Mekanik</option><option>Kaporta / boya</option><option>Parça</option><option>İşçilik</option><option>Ekspertiz</option><option>Noter</option><option>Diğer</option></select></Field><Field label="Tutar"><input name="amount" type="number" min="1" placeholder="0" required /></Field></div><Field label="Tarih"><input name="occurredOn" type="date" defaultValue={new Date().toISOString().slice(0, 10)} required /></Field><Field label="Açıklama" optional><textarea name="note" placeholder="Gider hakkında ek bilgi..." /></Field></>}
-    <button className="submit-button" disabled={saving}>{saving ? 'Kaydediliyor…' : 'Kaydet'}</button>
-  </form></section></div>;
+  const [selectedColor, setSelectedColor] = useState('Beyaz');
+
+  return (
+    <div className="modal-backdrop" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
+      <section className="modal-sheet">
+        <div className="sheet-handle" />
+        <header>
+          <div>
+            <p>NAFİ OTOMOTİV</p>
+            <h2>{labels[type]}</h2>
+          </div>
+          <button type="button" onClick={onClose} aria-label="Kapat">×</button>
+        </header>
+
+        <form onSubmit={onSubmit}>
+          {type === 'vehicle' && (
+            <>
+              <Field label="Plaka"><input name="plate" placeholder="34 ABC 123" required autoFocus /></Field>
+              <div className="form-row">
+                <Field label="Marka"><input name="make" placeholder="Renault" required /></Field>
+                <Field label="Model"><input name="model" placeholder="Clio 1.0 TCe" required /></Field>
+              </div>
+              <div className="form-row">
+                <Field label="Model yılı"><input name="year" type="number" min="1950" max="2100" placeholder="2021" required /></Field>
+                <Field label="Kilometre"><input name="mileage" type="number" min="0" placeholder="82450" required /></Field>
+              </div>
+
+              {/* Enhanced Visual Vehicle Color Selector */}
+              <div className="form-field-group">
+                <label className="form-field-label">
+                  <span>Araç Rengi</span>
+                  <span className="selected-color-text">Seçilen: <b>{selectedColor}</b></span>
+                </label>
+                <input type="hidden" name="color" value={selectedColor} />
+                <div className="color-swatch-grid">
+                  {vehicleColors.map((color) => {
+                    const isSelected = selectedColor === color;
+                    return (
+                      <button
+                        type="button"
+                        key={color}
+                        className={`color-swatch-chip ${isSelected ? 'active' : ''}`}
+                        onClick={() => setSelectedColor(color)}
+                      >
+                        <span className="swatch-dot" style={{ background: colorHex(color) }} />
+                        <span className="swatch-name">{color}</span>
+                        {isSelected && <span className="swatch-check">✓</span>}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <Field label="Araç Durumu">
+                <select name="status">
+                  <option>Yeni alındı</option>
+                  <option>Hazır</option>
+                  <option>Satıldı</option>
+                </select>
+              </Field>
+
+              {/* Redesigned Defect / Fault / General Note Section */}
+              <div className="defect-note-field">
+                <div className="defect-field-header">
+                  <span className="defect-icon">⚠️</span>
+                  <div>
+                    <strong>Araç Hataları, Kusurları ve Ekspertiz Notları</strong>
+                    <p className="field-hint">Aracın bildiğiniz tüm kaporta/boya çiziklerini, mekanik/elektronik sorunlarını veya ekspertiz notlarını buraya yazabilirsiniz.</p>
+                  </div>
+                </div>
+                <textarea
+                  name="generalNote"
+                  className="defect-textarea"
+                  placeholder="Örn: Sol ön çamurluk lokal boyalı, klimada soğutma zayıf, kaput ucunda ufak taş izi var, 90.000 km bakımı yapılmalı..."
+                  rows={4}
+                />
+              </div>
+            </>
+          )}
+
+          {type === 'note' && <Field label="Not"><textarea name="body" placeholder="Araçla ilgili notunuzu yazın..." required autoFocus /></Field>}
+          
+          {type === 'task' && (
+            <>
+              <Field label="Yapılacak iş"><input name="title" placeholder="Örn. Yağ ve filtre değişimi" required autoFocus /></Field>
+              <div className="form-row">
+                <Field label="Sorumlu"><input name="assignee" placeholder="Çalışan adı" /></Field>
+                <Field label="Tahmini gider"><input name="estimatedCost" type="number" min="0" placeholder="0" /></Field>
+              </div>
+              <Field label="Açıklama" optional><textarea name="note" placeholder="İşle ilgili not..." /></Field>
+            </>
+          )}
+
+          {type === 'expense' && (
+            <>
+              <Field label="Gider açıklaması"><input name="title" placeholder="Örn. Yağ bakımı" required autoFocus /></Field>
+              <div className="form-row">
+                <Field label="Kategori">
+                  <select name="category">
+                    <option>Mekanik</option>
+                    <option>Kaporta / boya</option>
+                    <option>Parça</option>
+                    <option>İşçilik</option>
+                    <option>Ekspertiz</option>
+                    <option>Noter</option>
+                    <option>Diğer</option>
+                  </select>
+                </Field>
+                <Field label="Tutar"><input name="amount" type="number" min="1" placeholder="0" required /></Field>
+              </div>
+              <Field label="Tarih"><input name="occurredOn" type="date" defaultValue={new Date().toISOString().slice(0, 10)} required /></Field>
+              <Field label="Açıklama" optional><textarea name="note" placeholder="Gider hakkında ek bilgi..." /></Field>
+            </>
+          )}
+
+          <button className="submit-button" disabled={saving}>{saving ? 'Kaydediliyor…' : 'Kaydet'}</button>
+        </form>
+      </section>
+    </div>
+  );
 }
 
 function Field({ label, optional, children }: { label: string; optional?: boolean; children: React.ReactNode }) {
@@ -328,6 +487,21 @@ function formatNumber(value: number) { return new Intl.NumberFormat('tr-TR').for
 function formatDate(value: string) { return new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(value)); }
 function today() { return new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'long', weekday: 'long' }).format(new Date()); }
 function initials(name: string) { return name.split(/[\s@.]+/).filter(Boolean).slice(0, 2).map((part) => part[0].toLocaleUpperCase('tr-TR')).join(''); }
-function statusClass(status: string) { return status === 'Hazır' ? 'status-ready' : status === 'İşlemde' ? 'status-progress' : status === 'Satıldı' ? 'status-sold' : 'status-new'; }
-function tabTitle(tab: Tab) { return ({ notes: 'Araç notları', issues: 'Hata ve kusurlar', tasks: 'Yapılacak işler', expenses: 'Araç giderleri' })[tab]; }
-function tabSubtitle(tab: Tab) { return ({ notes: 'Ekip tarafından eklenen bilgiler', issues: 'Kontrol edilmesi gereken noktalar', tasks: 'Tamamlanmayı bekleyen işlemler', expenses: 'Araca yapılan tüm harcamalar' })[tab]; }
+function statusClass(status: string) { return status === 'Hazır' ? 'status-ready' : status === 'Satıldı' ? 'status-sold' : 'status-new'; }
+function colorHex(color: string) {
+  return ({
+    Beyaz: '#ffffff',
+    Siyah: '#171717',
+    Gri: '#8b9491',
+    Gümüş: '#c9d0cf',
+    Kırmızı: '#c83d32',
+    Mavi: '#2f72c9',
+    Lacivert: '#1e3f72',
+    Yeşil: '#3f8b56',
+    Sarı: '#e7c73e',
+    Turuncu: '#df7b2d',
+    Kahverengi: '#7b573f',
+  } as Record<string, string>)[color] || '#d8ded9';
+}
+function tabTitle(tab: Tab) { return ({ notes: 'Araç notları', tasks: 'Yapılacak işler', expenses: 'Araç giderleri' })[tab]; }
+function tabSubtitle(tab: Tab) { return ({ notes: 'Araç kusurları ve ekip notları', tasks: 'Tamamlanmayı bekleyen işlemler', expenses: 'Araca yapılan tüm harcamalar' })[tab]; }

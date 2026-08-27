@@ -42,9 +42,9 @@ export async function POST(request: Request) {
     if (action === 'addVehicle') {
       const id = crypto.randomUUID();
       await db.prepare(`INSERT INTO vehicles
-        (id, plate, make, model, year, mileage, status, general_note, created_by, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-        .bind(id, required(payload.plate, 20).toLocaleUpperCase('tr-TR'), required(payload.make, 50), required(payload.model, 70), positiveInteger(payload.year, 1950, 2100), positiveInteger(payload.mileage, 0, 10_000_000), optional(payload.status, 30) || 'Yeni alındı', optional(payload.generalNote, 1000), actor, new Date().toISOString()).run();
+        (id, plate, make, model, year, mileage, color, status, general_note, created_by, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+        .bind(id, required(payload.plate, 20).toLocaleUpperCase('tr-TR'), required(payload.make, 50), required(payload.model, 70), positiveInteger(payload.year, 1950, 2100), positiveInteger(payload.mileage, 0, 10_000_000), optional(payload.color, 30) || 'Belirtilmedi', optional(payload.status, 30) || 'Yeni alındı', optional(payload.generalNote, 1000), actor, new Date().toISOString()).run();
       await logActivity(db, user, 'Araç eklendi', 'vehicle', id, id, required(payload.plate, 20).toLocaleUpperCase('tr-TR'));
       return NextResponse.json({ id }, { status: 201 });
     }
