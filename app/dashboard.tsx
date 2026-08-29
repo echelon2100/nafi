@@ -9,13 +9,13 @@ type Task = { id: string; vehicle_id: string; title: string; assignee: string; s
 type Expense = { id: string; vehicle_id: string; title: string; category: string; amount: number; occurred_on: string; note: string; author: string; created_at: string };
 type Data = { vehicles: Vehicle[]; notes: Note[]; issues: Issue[]; tasks: Task[]; expenses: Expense[] };
 type Tab = 'notes' | 'tasks' | 'expenses';
-type Modal = 'vehicle' | 'note' | 'task' | 'expense' | null;
+type Modal = 'vehicle' | 'editVehicle' | 'note' | 'task' | 'expense' | null;
 type InstallEvent = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> };
 type CurrentUser = { id: string; username: string; email: string; displayName: string; mustChangePassword: boolean };
 
 const emptyData: Data = { vehicles: [], notes: [], issues: [], tasks: [], expenses: [] };
 const labels: Record<Exclude<Modal, null>, string> = {
-  vehicle: 'Yeni araç ekle', note: 'Araç notu ekle', task: 'Yapılacak iş ekle', expense: 'Araç masrafı ekle',
+  vehicle: 'Yeni araç ekle', editVehicle: 'Araç bilgilerini düzenle', note: 'Araç notu ekle', task: 'Yapılacak iş ekle', expense: 'Araç masrafı ekle',
 };
 
 const vehicleColors = ['Beyaz', 'Siyah', 'Gri', 'Gümüş', 'Kırmızı', 'Mavi', 'Lacivert', 'Yeşil', 'Sarı', 'Turuncu', 'Kahverengi'];
@@ -28,6 +28,7 @@ export default function Dashboard() {
   const [tab, setTab] = useState<Tab>('notes');
   const [modal, setModal] = useState<Modal>(null);
   const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState<string>('Tümü');
   const [message, setMessage] = useState('');
   const [installEvent, setInstallEvent] = useState<InstallEvent | null>(null);
   const [currentUser, setCurrentUser] = useState<CurrentUser | null>(null);
@@ -65,9 +66,11 @@ export default function Dashboard() {
     expenses: data.expenses.filter((item) => item.vehicle_id === selectedId),
   }), [data, selectedId]);
 
-  const filteredVehicles = data.vehicles.filter((vehicle) =>
-    `${vehicle.plate} ${vehicle.make} ${vehicle.model}`.toLocaleLowerCase('tr-TR').includes(search.toLocaleLowerCase('tr-TR')),
-  );
+  const filteredVehicles = data.vehicles.filter((vehicle) => {
+    const matchesSearch = `${vehicle.plate} ${vehicle.make} ${vehicle.model}`.toLocaleLowerCase('tr-TR').includes(search.toLocaleLowerCase('tr-TR'));
+    const matchesStatus = statusFilter === 'Tümü' || vehicle.status === statusFilter;
+    return matchesSearch && matchesStatus;
+  });
 
   const send = async (payload: Record<string, unknown>) => {
     const response = await fetch('/api/data', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
@@ -84,11 +87,16 @@ export default function Dashboard() {
     setSaving(true);
     const values = Object.fromEntries(new FormData(event.currentTarget).entries());
     try {
-      const result = modal === 'vehicle'
-        ? await send({ action: 'addVehicle', ...values })
-        : await send({ action: 'addEntry', kind: modal, vehicleId: selectedId, ...values });
+      let result;
+      if (modal === 'vehicle') {
+        result = await send({ action: 'addVehicle', ...values });
+      } else if (modal === 'editVehicle') {
+        result = await send({ action: 'updateVehicle', vehicleId: selectedId, ...values });
+      } else {
+        result = await send({ action: 'addEntry', kind: modal, vehicleId: selectedId, ...values });
+      }
       if (modal === 'vehicle' && result.id) setSelectedId(result.id);
-      setMessage('Kayıt başarıyla eklendi.');
+      setMessage(modal === 'editVehicle' ? 'Araç güncellendi.' : 'Kayıt başarıyla eklendi.');
       setModal(null);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'İşlem tamamlanamadı.');
@@ -115,6 +123,19 @@ export default function Dashboard() {
       setSelectedId(null);
       setMessage('Araç kaldırıldı.');
     } catch (error) { setMessage(error instanceof Error ? error.message : 'Araç kaldırılamadı.'); }
+  };
+
+  const shareWhatsApp = (vehicle: Vehicle) => {
+    const text = `*NAFİ OTOMOTİV - ARAÇ BİLGİSİ*\n\n` +
+      `🚘 *Araç:* ${vehicle.make} ${vehicle.model} (${vehicle.year})\n` +
+      `🔢 *Plaka:* ${vehicle.plate}\n` +
+      `🎨 *Renk:* ${vehicle.color || 'Belirtilmedi'}\n` +
+      `🛣️ *Kilometre:* ${formatNumber(vehicle.mileage)} km\n` +
+      `🏷️ *En Dip Satış Fiyatı:* ${vehicle.min_price > 0 ? formatMoney(vehicle.min_price) : 'Belirtilmedi'}\n` +
+      (vehicle.general_note ? `📝 *Not:* ${vehicle.general_note}\n` : '');
+
+    const url = `https://api.whatsapp.com/send?text=${encodeURIComponent(text)}`;
+    window.open(url, '_blank');
   };
 
   const login = async (username: string, password: string) => {
@@ -150,7 +171,11 @@ export default function Dashboard() {
         <header className="detail-topbar">
           <button className="back-button" onClick={() => setSelectedId(null)} aria-label="Araçlara dön">‹</button>
           <div className="detail-brand">NAFİ OTOMOTİV</div>
-          <button className="more-button" onClick={removeVehicle} title="Aracı kaldır" aria-label="Aracı kaldır">🗑</button>
+          <div className="detail-actions">
+            <button className="icon-action-btn" onClick={() => setModal('editVehicle')} title="Araç Bilgilerini Düzenle">✏️</button>
+            <button className="icon-action-btn" onClick={() => shareWhatsApp(selected)} title="WhatsApp ile Paylaş">💬</button>
+            <button className="icon-action-btn delete-btn" onClick={removeVehicle} title="Aracı kaldır">🗑</button>
+          </div>
         </header>
 
         <section className="vehicle-hero">
@@ -164,7 +189,10 @@ export default function Dashboard() {
           <p>{selected.year} model <i /> {formatNumber(selected.mileage)} km <i /> <span className="color-inline"><span style={{ background: colorHex(selected.color) }} />{selected.color || 'Belirtilmedi'}</span></p>
           
           <div className="dip-price-card">
-            <span className="dip-price-label">🏷️ Patronun Belirlediği En Dip Fiyat (Pazarlık Sonu):</span>
+            <div className="dip-price-top">
+              <span className="dip-price-label">🏷️ Patronun Belirlediği En Dip Fiyat (Pazarlık Sonu):</span>
+              <button className="whatsapp-share-chip" onClick={() => shareWhatsApp(selected)}>💬 WhatsApp'ta Paylaş</button>
+            </div>
             <strong className="dip-price-amount">{selected.min_price > 0 ? formatMoney(selected.min_price) : 'Belirtilmedi'}</strong>
           </div>
 
@@ -197,7 +225,7 @@ export default function Dashboard() {
           {tab === 'expenses' && <Expenses items={vehicleData.expenses} />}
         </section>
 
-        {modal && <EntryModal type={modal} saving={saving} onClose={() => setModal(null)} onSubmit={submit} />}
+        {modal && <EntryModal type={modal} vehicle={selected} saving={saving} onClose={() => setModal(null)} onSubmit={submit} />}
         {message && <Toast message={message} onClose={() => setMessage('')} />}
       </main>
     );
@@ -241,9 +269,22 @@ export default function Dashboard() {
         <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Plaka, marka veya model ara..." />
       </label>
 
+      {/* Quick Status Filter Tabs */}
+      <div className="filter-chips">
+        {['Tümü', 'Hazır', 'Yeni alındı', 'Satıldı'].map((status) => (
+          <button
+            key={status}
+            className={`filter-chip ${statusFilter === status ? 'active' : ''}`}
+            onClick={() => setStatusFilter(status)}
+          >
+            {status}
+          </button>
+        ))}
+      </div>
+
       <div className="section-title">
         <h2>Araç Listesi</h2>
-        <span>{filteredVehicles.length} araç kayıtlı</span>
+        <span>{filteredVehicles.length} araç listelendi</span>
       </div>
 
       {loading ? <LoadingCards /> : filteredVehicles.length ? (
@@ -252,56 +293,63 @@ export default function Dashboard() {
             const tasks = data.tasks.filter((item) => item.vehicle_id === vehicle.id && item.status !== 'Tamamlandı').length;
             const expense = data.expenses.filter((item) => item.vehicle_id === vehicle.id).reduce((sum, item) => sum + item.amount, 0);
             return (
-              <button className="vehicle-card" key={vehicle.id} onClick={() => { setSelectedId(vehicle.id); setTab('notes'); }}>
-                <div className="vehicle-card-top">
+              <div className="vehicle-card" key={vehicle.id}>
+                <div className="vehicle-card-top" onClick={() => { setSelectedId(vehicle.id); setTab('notes'); }}>
                   <div className="plate-tr"><span className="plate-flag">TR</span><span className="plate-number">{vehicle.plate}</span></div>
                   <span className={`status ${statusClass(vehicle.status)}`}>{vehicle.status}</span>
                 </div>
 
-                <h3>{vehicle.make} {vehicle.model}</h3>
-                <p>📅 {vehicle.year} model • 🛣️ {formatNumber(vehicle.mileage)} km</p>
-                
-                <div className="vehicle-color">
-                  <span style={{ background: colorHex(vehicle.color) }} />
-                  {vehicle.color || 'Belirtilmedi'}
-                </div>
-
-                {/* Prominently Highlighted En Dip Satış Fiyatı (Boss Minimum Price) */}
-                <div className="vehicle-dip-price">
-                  <span className="dip-title">🏷️ En Dip Satış Fiyatı:</span>
-                  <strong className="dip-amount">{vehicle.min_price > 0 ? formatMoney(vehicle.min_price) : 'Belirtilmedi'}</strong>
-                </div>
-
-                {vehicle.general_note && (
-                  <div className="vehicle-note-preview">
-                    <span className="note-preview-title">📝 Araç / Ekspertiz Notu:</span>
-                    <p>{vehicle.general_note}</p>
+                <div onClick={() => { setSelectedId(vehicle.id); setTab('notes'); }}>
+                  <h3>{vehicle.make} {vehicle.model}</h3>
+                  <p>📅 {vehicle.year} model • 🛣️ {formatNumber(vehicle.mileage)} km</p>
+                  
+                  <div className="vehicle-color">
+                    <span style={{ background: colorHex(vehicle.color) }} />
+                    {vehicle.color || 'Belirtilmedi'}
                   </div>
-                )}
 
-                <div className="vehicle-stats">
-                  <span className="task-count-badge">
-                    <b>{tasks}</b> Yapılacak İş Var
-                  </span>
-                  <span className="expense">
-                    <b>{formatMoney(expense)}</b> Masraf
-                  </span>
+                  {/* Prominently Highlighted En Dip Satış Fiyatı */}
+                  <div className="vehicle-dip-price">
+                    <span className="dip-title">🏷️ En Dip Satış Fiyatı:</span>
+                    <strong className="dip-amount">{vehicle.min_price > 0 ? formatMoney(vehicle.min_price) : 'Belirtilmedi'}</strong>
+                  </div>
+
+                  {vehicle.general_note && (
+                    <div className="vehicle-note-preview">
+                      <span className="note-preview-title">📝 Araç / Ekspertiz Notu:</span>
+                      <p>{vehicle.general_note}</p>
+                    </div>
+                  )}
                 </div>
-                <span className="card-arrow" aria-hidden="true">›</span>
-              </button>
+
+                <div className="vehicle-card-actions">
+                  <div className="vehicle-stats" onClick={() => { setSelectedId(vehicle.id); setTab('tasks'); }}>
+                    <span className="task-count-badge">
+                      <b>{tasks}</b> Yapılacak İş
+                    </span>
+                    <span className="expense">
+                      <b>{formatMoney(expense)}</b> Masraf
+                    </span>
+                  </div>
+                  <button className="whatsapp-card-btn" onClick={(e) => { e.stopPropagation(); shareWhatsApp(vehicle); }} title="WhatsApp ile Paylaş">
+                    💬 WhatsApp
+                  </button>
+                </div>
+                <span className="card-arrow" onClick={() => { setSelectedId(vehicle.id); setTab('notes'); }} aria-hidden="true">›</span>
+              </div>
             );
           })}
         </section>
       ) : (
         <section className="empty-state">
           <div className="empty-symbol">N</div>
-          <h2>{search ? 'Araç bulunamadı' : 'İlk aracınızı ekleyin'}</h2>
-          <p>{search ? 'Arama ifadesini değiştirerek tekrar deneyin.' : 'Plaka, renk ve en dip satış fiyatını girerek yönetmeye başlayın.'}</p>
-          {!search && <button className="primary-button" onClick={() => setModal('vehicle')}>＋ Araç ekle</button>}
+          <h2>{search || statusFilter !== 'Tümü' ? 'Araç bulunamadı' : 'İlk aracınızı ekleyin'}</h2>
+          <p>{search || statusFilter !== 'Tümü' ? 'Arama ifadesini veya filtreyi değiştirerek tekrar deneyin.' : 'Plaka, renk ve en dip satış fiyatını girerek yönetmeye başlayın.'}</p>
+          {!search && statusFilter === 'Tümü' && <button className="primary-button" onClick={() => setModal('vehicle')}>＋ Araç ekle</button>}
         </section>
       )}
 
-      {modal && <EntryModal type={modal} saving={saving} onClose={() => setModal(null)} onSubmit={submit} />}
+      {modal && <EntryModal type={modal} vehicle={selected} saving={saving} onClose={() => setModal(null)} onSubmit={submit} />}
       {message && <Toast message={message} onClose={() => setMessage('')} />}
     </main>
   );
@@ -362,8 +410,8 @@ function EmptyRecord({ text }: { text: string }) {
   return <div className="empty-record"><span>＋</span><p>{text}</p></div>;
 }
 
-function EntryModal({ type, saving, onClose, onSubmit }: { type: Exclude<Modal, null>; saving: boolean; onClose: () => void; onSubmit: (event: FormEvent<HTMLFormElement>) => void }) {
-  const [selectedColor, setSelectedColor] = useState('Beyaz');
+function EntryModal({ type, vehicle, saving, onClose, onSubmit }: { type: Exclude<Modal, null>; vehicle?: Vehicle | null; saving: boolean; onClose: () => void; onSubmit: (event: FormEvent<HTMLFormElement>) => void }) {
+  const [selectedColor, setSelectedColor] = useState(vehicle?.color || 'Beyaz');
 
   return (
     <div className="modal-backdrop" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
@@ -378,23 +426,23 @@ function EntryModal({ type, saving, onClose, onSubmit }: { type: Exclude<Modal, 
         </header>
 
         <form onSubmit={onSubmit}>
-          {type === 'vehicle' && (
+          {(type === 'vehicle' || type === 'editVehicle') && (
             <>
-              <Field label="Plaka"><input name="plate" placeholder="34 ABC 123" required autoFocus /></Field>
+              <Field label="Plaka"><input name="plate" defaultValue={vehicle?.plate || ''} placeholder="34 ABC 123" required autoFocus /></Field>
               <div className="form-row">
-                <Field label="Marka"><input name="make" placeholder="Renault" required /></Field>
-                <Field label="Model"><input name="model" placeholder="Clio 1.0 TCe" required /></Field>
+                <Field label="Marka"><input name="make" defaultValue={vehicle?.make || ''} placeholder="Renault" required /></Field>
+                <Field label="Model"><input name="model" defaultValue={vehicle?.model || ''} placeholder="Clio 1.0 TCe" required /></Field>
               </div>
               <div className="form-row">
-                <Field label="Model yılı"><input name="year" type="number" min="1950" max="2100" placeholder="2021" required /></Field>
-                <Field label="Kilometre"><input name="mileage" type="number" min="0" placeholder="82450" required /></Field>
+                <Field label="Model yılı"><input name="year" type="number" min="1950" max="2100" defaultValue={vehicle?.year || new Date().getFullYear()} placeholder="2021" required /></Field>
+                <Field label="Kilometre"><input name="mileage" type="number" min="0" defaultValue={vehicle?.mileage || ''} placeholder="82450" required /></Field>
               </div>
 
               {/* Prominent Minimum Bottom Price Input */}
               <div className="dip-price-field">
                 <Field label="🏷️ En Dip Satış Fiyatı (₺)">
                   <span className="field-hint">Patron yokken müşteriye verilebilecek son pazarlık fiyatı</span>
-                  <input name="minPrice" type="number" min="0" placeholder="Örn: 850000" />
+                  <input name="minPrice" type="number" min="0" defaultValue={vehicle?.min_price || ''} placeholder="Örn: 850000" />
                 </Field>
               </div>
 
@@ -425,7 +473,7 @@ function EntryModal({ type, saving, onClose, onSubmit }: { type: Exclude<Modal, 
               </div>
 
               <Field label="Araç Durumu">
-                <select name="status">
+                <select name="status" defaultValue={vehicle?.status || 'Yeni alındı'}>
                   <option>Yeni alındı</option>
                   <option>Hazır</option>
                   <option>Satıldı</option>
@@ -435,6 +483,7 @@ function EntryModal({ type, saving, onClose, onSubmit }: { type: Exclude<Modal, 
               <Field label="📝 Araç Notu / Ekspertiz Notu" optional>
                 <textarea
                   name="generalNote"
+                  defaultValue={vehicle?.general_note || ''}
                   placeholder="Örn: Sol çamurluk lokal boyalı, klima gazı basılacak..."
                   rows={3}
                 />

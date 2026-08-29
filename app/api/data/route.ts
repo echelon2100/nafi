@@ -97,6 +97,27 @@ export async function POST(request: Request) {
       return NextResponse.json({ ok: true });
     }
 
+    if (action === 'updateVehicle') {
+      const vehicleId = required(payload.vehicleId, 80);
+      await db.prepare(`UPDATE vehicles SET
+        plate = ?, make = ?, model = ?, year = ?, mileage = ?, color = ?, status = ?, min_price = ?, general_note = ?
+        WHERE id = ?`)
+        .bind(
+          required(payload.plate, 20).toLocaleUpperCase('tr-TR'),
+          required(payload.make, 50),
+          required(payload.model, 70),
+          positiveInteger(payload.year, 1950, 2100),
+          positiveInteger(payload.mileage, 0, 10_000_000),
+          optional(payload.color, 30) || 'Belirtilmedi',
+          optional(payload.status, 30) || 'Yeni alındı',
+          money(payload.minPrice, false),
+          optional(payload.generalNote, 1000),
+          vehicleId
+        ).run();
+      await logActivity(db, user, 'Araç güncellendi', 'vehicle', vehicleId, vehicleId, required(payload.plate, 20).toLocaleUpperCase('tr-TR'));
+      return NextResponse.json({ ok: true });
+    }
+
     if (action === 'updateVehicleStatus') {
       const vehicleId = required(payload.vehicleId, 80);
       const status = required(payload.status, 30);

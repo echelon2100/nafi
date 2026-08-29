@@ -4,7 +4,18 @@ let cachedDb: any = null;
 export function getDatabase(): any {
   if (cachedDb) return cachedDb;
 
-  // 1. Try Cloudflare Workers D1 environment
+  // 1. Try Turso / LibSQL Cloud Persistent Database (if TURSO_DATABASE_URL or DATABASE_URL is set)
+  const tursoUrl = process.env.TURSO_DATABASE_URL || process.env.DATABASE_URL;
+  if (tursoUrl && tursoUrl.startsWith('libsql:')) {
+    try {
+      cachedDb = createTursoClientDb(tursoUrl, process.env.TURSO_AUTH_TOKEN);
+      return cachedDb;
+    } catch {
+      // Fallback
+    }
+  }
+
+  // 2. Try Cloudflare Workers D1 environment
   try {
     const dynamicRequire = eval('require');
     const cf = dynamicRequire('cloudflare:workers');
@@ -16,7 +27,7 @@ export function getDatabase(): any {
     // Not running inside Cloudflare Workers
   }
 
-  // 2. Standard Node.js / Vercel SQLite Driver
+  // 3. Standard Node.js / Vercel SQLite Driver
   cachedDb = createLocalSqliteDb();
   return cachedDb;
 }
@@ -24,6 +35,47 @@ export function getDatabase(): any {
 export async function ensureDatabase() {
   if (!initialization) initialization = initialize(getDatabase());
   return initialization;
+}
+
+function createTursoClientDb(url: string, authToken?: string) {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { createClient } = require('@libsql/client');
+  const client = createClient({ url, authToken });
+
+  const createStatement = (sql: string) => {
+    let params: any[] = [];
+    const handle = {
+      bind(...args: any[]) {
+        params = args;
+        return handle;
+      },
+      async all<T = any>() {
+        const res = await client.execute({ sql, args: params });
+        return { results: res.rows as T[], success: true };
+      },
+      async first<T = any>() {
+        const res = await client.execute({ sql, args: params });
+        return (res.rows[0] as T) ?? null;
+      },
+      async run() {
+        const res = await client.execute({ sql, args: params });
+        return { success: true, meta: res };
+      }
+    };
+    return handle;
+  };
+
+  return {
+    prepare(sql: string) {
+      return createStatement(sql);
+    },
+    async batch(statements: any[]) {
+      for (const stmt of statements) {
+        await stmt.run();
+      }
+      return [];
+    }
+  };
 }
 
 function createLocalSqliteDb() {

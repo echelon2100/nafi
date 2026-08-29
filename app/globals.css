@@ -89,7 +89,7 @@ h1 { margin: 0; font-size: clamp(32px, 9vw, 44px); line-height: .98; letter-spac
   display: flex;
   align-items: center;
   height: 50px;
-  margin: 20px 0 24px;
+  margin: 20px 0 16px;
   padding: 0 16px;
   border: 1px solid var(--line);
   border-radius: 15px;
@@ -99,6 +99,13 @@ h1 { margin: 0; font-size: clamp(32px, 9vw, 44px); line-height: .98; letter-spac
 .search-box span { margin-right: 10px; color: #6e817a; font-size: 25px; transform: rotate(-18deg); }
 .search-box input { width: 100%; border: 0; outline: 0; background: transparent; color: var(--ink); font-size: 13px; }
 .search-box input::placeholder { color: #96a19d; }
+
+/* Filter Chips & WhatsApp Buttons */
+.filter-chips { display: flex; gap: 8px; margin: 0 0 20px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: none; }
+.filter-chips::-webkit-scrollbar { display: none; }
+.filter-chip { padding: 7px 14px; border: 1.5px solid var(--line); border-radius: 999px; background: white; color: #53635d; font-size: 11px; font-weight: 700; cursor: pointer; transition: all .15s ease; white-space: nowrap; }
+.filter-chip.active { border-color: var(--ink); background: var(--ink); color: white; }
+
 .section-title { display: flex; align-items: center; justify-content: space-between; margin-bottom: 11px; }
 .section-title h2 { margin: 0; font-size: 15px; letter-spacing: -.02em; }
 .section-title span { color: var(--muted); font-size: 10px; }
@@ -179,18 +186,24 @@ h1 { margin: 0; font-size: clamp(32px, 9vw, 44px); line-height: .98; letter-spac
 .dip-price-card {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 6px;
   margin-top: 14px;
   padding: 12px 14px;
   border: 1.5px solid #86efac;
   border-radius: 14px;
   background: #f0fdf4;
 }
+.dip-price-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.whatsapp-share-chip { padding: 4px 10px; border: 0; border-radius: 999px; background: #25d366; color: white; font-size: 10px; font-weight: 800; cursor: pointer; }
 .dip-price-label { color: #166534; font-size: 11px; font-weight: 750; }
 .dip-price-amount { color: #15803d; font-size: 20px; font-weight: 900; letter-spacing: -0.03em; }
 
 .task-count-badge { display: flex; align-items: center; gap: 4px; color: #1e3a8a; font-size: 11px; font-weight: 750; }
 .task-count-badge b { color: #2563eb; font-size: 13px; font-weight: 900; }
+
+.vehicle-card-actions { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 14px; padding-top: 12px; border-top: 1px solid #edf0ee; }
+.whatsapp-card-btn { display: inline-flex; align-items: center; gap: 4px; padding: 6px 12px; border: 0; border-radius: 999px; background: #25d366; color: white; font-size: 10px; font-weight: 800; cursor: pointer; transition: transform .15s ease; }
+.whatsapp-card-btn:hover { background: #22c55e; transform: translateY(-1px); }
 
 .dip-price-field {
   padding: 12px;
@@ -291,9 +304,11 @@ h1 { margin: 0; font-size: clamp(32px, 9vw, 44px); line-height: .98; letter-spac
 @keyframes shimmer { to { background-position-x: -250%; } }
 
 .detail-shell { padding-bottom: 40px; }
-.detail-topbar { display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; height: 74px; }
-.back-button, .more-button { width: 40px; height: 40px; border: 1px solid var(--line); border-radius: 13px; background: white; font-size: 24px; line-height: 1; cursor: pointer; }
-.more-button { font-size: 16px; }
+.detail-topbar { display: flex; align-items: center; justify-content: space-between; height: 74px; }
+.detail-actions { display: flex; align-items: center; gap: 6px; }
+.icon-action-btn { width: 38px; height: 38px; border: 1px solid var(--line); border-radius: 12px; background: white; font-size: 15px; cursor: pointer; display: grid; place-items: center; }
+.icon-action-btn.delete-btn { color: #dc2626; border-color: #fecaca; background: #fef2f2; }
+.back-button { width: 40px; height: 40px; border: 1px solid var(--line); border-radius: 13px; background: white; font-size: 24px; line-height: 1; cursor: pointer; }
 .detail-brand { text-align: center; font-size: 10px; font-weight: 850; letter-spacing: .09em; }
 .vehicle-hero { padding: 27px 0 23px; }
 .hero-line { display: flex; align-items: center; gap: 9px; }
