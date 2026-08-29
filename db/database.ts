@@ -1,9 +1,24 @@
-import { env } from 'cloudflare:workers';
-
 let initialization: Promise<void> | null = null;
+let cachedDb: any = null;
 
-export function getDatabase(): D1Database {
-  return env.DB as D1Database;
+export function getDatabase(): any {
+  if (cachedDb) return cachedDb;
+
+  // 1. Try Cloudflare Workers D1 environment
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const cf = require('cloudflare:workers');
+    if (cf?.env?.DB) {
+      cachedDb = cf.env.DB;
+      return cachedDb;
+    }
+  } catch {
+    // Not running inside Cloudflare Workers
+  }
+
+  // 2. Standard Node.js / Vercel SQLite Driver
+  cachedDb = createLocalSqliteDb();
+  return cachedDb;
 }
 
 export async function ensureDatabase() {
@@ -11,7 +26,58 @@ export async function ensureDatabase() {
   return initialization;
 }
 
-async function initialize(db: D1Database) {
+function createLocalSqliteDb() {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const Database = require('better-sqlite3');
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const path = require('path');
+  const dbPath = process.env.SQLITE_DB_PATH || path.join(process.cwd(), 'nafi_database.sqlite');
+  const sqlite = new Database(dbPath);
+  sqlite.pragma('journal_mode = WAL');
+
+  const createStatement = (sql: string) => {
+    let params: any[] = [];
+    const handle = {
+      bind(...args: any[]) {
+        params = args;
+        return handle;
+      },
+      async all<T = any>() {
+        const stmt = sqlite.prepare(sql);
+        const results = stmt.all(...params) as T[];
+        return { results, success: true };
+      },
+      async first<T = any>() {
+        const stmt = sqlite.prepare(sql);
+        const row = stmt.get(...params) as T | undefined;
+        return row ?? null;
+      },
+      async run() {
+        const stmt = sqlite.prepare(sql);
+        const info = stmt.run(...params);
+        return { success: true, meta: info };
+      }
+    };
+    return handle;
+  };
+
+  return {
+    prepare(sql: string) {
+      return createStatement(sql);
+    },
+    async batch(statements: any[]) {
+      const transaction = sqlite.transaction(() => {
+        for (const stmt of statements) {
+          stmt.run();
+        }
+      });
+      transaction();
+      return [];
+    }
+  };
+}
+
+async function initialize(db: any) {
   await db.batch([
     db.prepare(`CREATE TABLE IF NOT EXISTS users (
       id TEXT PRIMARY KEY,
@@ -126,6 +192,5 @@ async function initialize(db: D1Database) {
         .bind('user_nafi4', 'taner', '', 'Taner', 'pbkdf2_sha256$100000$DwDvsyuDyDmJ6swTquJYTg$NReyrLa6uE9eeDNoEaALt9znxIA7Q7nS1JEzeP3IVCA', createdAt),
     ]);
   }
-  await db.prepare('DELETE FROM sessions WHERE expires_at <= ?').bind(Math.floor(Date.now() / 1000)).run();
-  await db.prepare('PRAGMA optimize').run();
+  await db.prepare('DELETE FROM sessions WHERE expires_at <= ?').bind(Math.floor(Date.now() / 1000)).run().catch(() => undefined);
 }
