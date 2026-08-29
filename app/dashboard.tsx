@@ -119,7 +119,7 @@ export default function Dashboard() {
 
   const login = async (username: string, password: string) => {
     const response = await fetch('/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username, password }) });
-    const result = await response.json() as { user?: CurrentUser; error?: string };
+    const result = await response.json().catch(() => ({ error: 'Sunucudan yanıt alınamadı. Lütfen bilgilerinizi kontrol edip tekrar deneyin.' })) as { user?: CurrentUser; error?: string };
     if (!response.ok || !result.user) throw new Error(result.error || 'Giriş yapılamadı.');
     setCurrentUser(result.user);
     if (!result.user.mustChangePassword) { setLoading(true); await refresh(); setLoading(false); }
@@ -127,7 +127,7 @@ export default function Dashboard() {
 
   const changePassword = async (currentPassword: string, newPassword: string) => {
     const response = await fetch('/api/auth/change-password', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ currentPassword, newPassword }) });
-    const result = await response.json() as { error?: string };
+    const result = await response.json().catch(() => ({ error: 'Sunucudan yanıt alınamadı.' })) as { error?: string };
     if (!response.ok) throw new Error(result.error || 'Parola değiştirilemedi.');
     if (currentUser) setCurrentUser({ ...currentUser, mustChangePassword: false });
     setLoading(true); await refresh(); setLoading(false);

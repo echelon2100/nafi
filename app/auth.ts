@@ -72,7 +72,14 @@ export async function hashPassword(password: string) {
 
 export function assertSameOrigin(request: Request) {
   const origin = request.headers.get('origin');
-  if (origin && origin !== new URL(request.url).origin) throw new Error('Geçersiz istek kaynağı.');
+  if (!origin) return;
+  const host = request.headers.get('x-forwarded-host') || request.headers.get('host') || new URL(request.url).host;
+  try {
+    const originHost = new URL(origin).host;
+    if (originHost !== host) throw new Error('Geçersiz istek kaynağı.');
+  } catch (error) {
+    if (error instanceof Error && error.message === 'Geçersiz istek kaynağı.') throw error;
+  }
 }
 
 export function clientKey(request: Request, username: string) {

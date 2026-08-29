@@ -31,9 +31,10 @@ function createLocalSqliteDb() {
   const Database = require('better-sqlite3');
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const path = require('path');
-  const dbPath = process.env.SQLITE_DB_PATH || path.join(process.cwd(), 'nafi_database.sqlite');
+  const isVercel = Boolean(process.env.VERCEL || process.env.NEXT_RUNTIME);
+  const dbPath = process.env.SQLITE_DB_PATH || (isVercel ? '/tmp/nafi_database.sqlite' : path.join(process.cwd(), 'nafi_database.sqlite'));
   const sqlite = new Database(dbPath);
-  sqlite.pragma('journal_mode = WAL');
+  try { sqlite.pragma('journal_mode = WAL'); } catch { sqlite.pragma('journal_mode = DELETE'); }
 
   const createStatement = (sql: string) => {
     let params: any[] = [];
