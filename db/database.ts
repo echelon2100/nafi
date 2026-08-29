@@ -6,8 +6,8 @@ export function getDatabase(): any {
 
   // 1. Try Cloudflare Workers D1 environment
   try {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const cf = require('cloudflare:workers');
+    const dynamicRequire = eval('require');
+    const cf = dynamicRequire('cloudflare:workers');
     if (cf?.env?.DB) {
       cachedDb = cf.env.DB;
       return cachedDb;
