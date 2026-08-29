@@ -4,7 +4,19 @@ let cachedDb: any = null;
 export function getDatabase(): any {
   if (cachedDb) return cachedDb;
 
-  // 1. Try Turso / LibSQL Cloud Persistent Database (if TURSO_DATABASE_URL or DATABASE_URL is set)
+  // 1. Try Vercel KV (1-Click Vercel Storage Connection)
+  const kvUrl = process.env.KV_REST_API_URL || process.env.VERCEL_KV_REST_API_URL;
+  const kvToken = process.env.KV_REST_API_TOKEN || process.env.VERCEL_KV_REST_API_TOKEN;
+  if (kvUrl && kvToken) {
+    try {
+      cachedDb = createVercelKvDb(kvUrl, kvToken);
+      return cachedDb;
+    } catch {
+      // Fallback
+    }
+  }
+
+  // 2. Try Turso / LibSQL Cloud Persistent Database
   const tursoUrl = process.env.TURSO_DATABASE_URL || process.env.DATABASE_URL;
   if (tursoUrl && tursoUrl.startsWith('libsql:')) {
     try {
@@ -15,7 +27,7 @@ export function getDatabase(): any {
     }
   }
 
-  // 2. Try Cloudflare Workers D1 environment
+  // 3. Try Cloudflare Workers D1 environment
   try {
     const dynamicRequire = eval('require');
     const cf = dynamicRequire('cloudflare:workers');
@@ -27,7 +39,7 @@ export function getDatabase(): any {
     // Not running inside Cloudflare Workers
   }
 
-  // 3. Standard Node.js / Vercel SQLite Driver
+  // 4. Standard Node.js / Vercel SQLite Driver
   cachedDb = createLocalSqliteDb();
   return cachedDb;
 }
@@ -35,6 +47,209 @@ export function getDatabase(): any {
 export async function ensureDatabase() {
   if (!initialization) initialization = initialize(getDatabase());
   return initialization;
+}
+
+function createVercelKvDb(url: string, token: string) {
+  let memoryStore: any = null;
+
+  const loadStore = async () => {
+    if (memoryStore) return memoryStore;
+    try {
+      const res = await fetch(`${url}/get/nafi_store_v2`, {
+        headers: { Authorization: `Bearer ${token}` },
+        cache: 'no-store'
+      });
+      const data = await res.json();
+      if (data.result) {
+        memoryStore = typeof data.result === 'string' ? JSON.parse(data.result) : data.result;
+        return memoryStore;
+      }
+    } catch {
+      //
+    }
+    memoryStore = { users: [], sessions: [], login_attempts: [], activity_logs: [], vehicles: [], vehicle_notes: [], issues: [], tasks: [], expenses: [] };
+    return memoryStore;
+  };
+
+  const saveStore = async (store: any) => {
+    memoryStore = store;
+    try {
+      await fetch(`${url}/set/nafi_store_v2`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify(JSON.stringify(store))
+      });
+    } catch {
+      //
+    }
+  };
+
+  const executeSql = async (sql: string, params: any[]) => {
+    const store = await loadStore();
+    const cleanSql = sql.trim();
+
+    // SELECT COUNT(*) FROM users
+    if (/SELECT COUNT\(\*\) AS count FROM users/i.test(cleanSql)) {
+      return { results: [{ count: store.users.length }], success: true };
+    }
+
+    // SELECT * FROM users WHERE username = ?
+    if (/SELECT \* FROM users WHERE username =/i.test(cleanSql)) {
+      const username = String(params[0] || '').toLocaleLowerCase('tr-TR');
+      const found = store.users.find((u: any) => u.username.toLocaleLowerCase('tr-TR') === username);
+      return { results: found ? [found] : [], success: true };
+    }
+
+    // SELECT * FROM sessions WHERE token_hash = ?
+    if (/SELECT \* FROM sessions WHERE token_hash =/i.test(cleanSql)) {
+      const found = store.sessions.find((s: any) => s.token_hash === params[0] && s.expires_at > Math.floor(Date.now() / 1000));
+      return { results: found ? [found] : [], success: true };
+    }
+
+    // SELECT * FROM vehicles
+    if (/SELECT \* FROM vehicles/i.test(cleanSql)) {
+      return { results: store.vehicles, success: true };
+    }
+    if (/SELECT \* FROM vehicle_notes/i.test(cleanSql)) {
+      return { results: store.vehicle_notes, success: true };
+    }
+    if (/SELECT \* FROM issues/i.test(cleanSql)) {
+      return { results: store.issues, success: true };
+    }
+    if (/SELECT \* FROM tasks/i.test(cleanSql)) {
+      return { results: store.tasks, success: true };
+    }
+    if (/SELECT \* FROM expenses/i.test(cleanSql)) {
+      return { results: store.expenses, success: true };
+    }
+
+    // INSERT INTO vehicles
+    if (/INSERT INTO vehicles/i.test(cleanSql)) {
+      const [id, plate, make, model, year, mileage, color, status, min_price, general_note, created_by, created_at] = params;
+      store.vehicles = store.vehicles.filter((v: any) => v.id !== id && v.plate !== plate);
+      store.vehicles.push({ id, plate, make, model, year, mileage, color, status, min_price, general_note, created_by, created_at });
+      await saveStore(store);
+      return { success: true };
+    }
+
+    // UPDATE vehicles SET ... WHERE id = ?
+    if (/UPDATE vehicles SET/i.test(cleanSql)) {
+      if (/UPDATE vehicles SET status = \? WHERE id = \?/i.test(cleanSql)) {
+        const [status, id] = params;
+        const v = store.vehicles.find((item: any) => item.id === id);
+        if (v) v.status = status;
+      } else {
+        const [plate, make, model, year, mileage, color, status, min_price, general_note, id] = params;
+        const v = store.vehicles.find((item: any) => item.id === id);
+        if (v) Object.assign(v, { plate, make, model, year, mileage, color, status, min_price, general_note });
+      }
+      await saveStore(store);
+      return { success: true };
+    }
+
+    // DELETE FROM vehicles WHERE id = ?
+    if (/DELETE FROM vehicles WHERE id = \?/i.test(cleanSql)) {
+      const id = params[0];
+      store.vehicles = store.vehicles.filter((v: any) => v.id !== id);
+      store.vehicle_notes = store.vehicle_notes.filter((n: any) => n.vehicle_id !== id);
+      store.issues = store.issues.filter((i: any) => i.vehicle_id !== id);
+      store.tasks = store.tasks.filter((t: any) => t.vehicle_id !== id);
+      store.expenses = store.expenses.filter((e: any) => e.vehicle_id !== id);
+      await saveStore(store);
+      return { success: true };
+    }
+
+    // INSERT INTO vehicle_notes / tasks / expenses
+    if (/INSERT INTO vehicle_notes/i.test(cleanSql)) {
+      const [id, vehicle_id, body, author, created_at] = params;
+      store.vehicle_notes.push({ id, vehicle_id, body, author, created_at });
+      await saveStore(store);
+      return { success: true };
+    }
+
+    if (/INSERT INTO tasks/i.test(cleanSql)) {
+      const [id, vehicle_id, title, assignee, status, estimated_cost, note, author, created_at] = params;
+      store.tasks.push({ id, vehicle_id, title, assignee, status, estimated_cost, note, author, created_at });
+      await saveStore(store);
+      return { success: true };
+    }
+
+    if (/UPDATE tasks SET status =/i.test(cleanSql)) {
+      const [status, id] = params;
+      const t = store.tasks.find((item: any) => item.id === id);
+      if (t) t.status = status;
+      await saveStore(store);
+      return { success: true };
+    }
+
+    if (/INSERT INTO expenses/i.test(cleanSql)) {
+      const [id, vehicle_id, title, category, amount, occurred_on, note, author, created_at] = params;
+      store.expenses.push({ id, vehicle_id, title, category, amount, occurred_on, note, author, created_at });
+      await saveStore(store);
+      return { success: true };
+    }
+
+    // INSERT INTO users
+    if (/INSERT INTO users/i.test(cleanSql)) {
+      const [id, username, email, display_name, password_hash, must_change_password, active, created_at] = params;
+      store.users = store.users.filter((u: any) => u.id !== id && u.username !== username);
+      store.users.push({ id, username, email, display_name, password_hash, must_change_password, active, created_at });
+      await saveStore(store);
+      return { success: true };
+    }
+
+    // INSERT INTO sessions
+    if (/INSERT INTO sessions/i.test(cleanSql)) {
+      const [id, user_id, token_hash, expires_at, created_at] = params;
+      store.sessions = store.sessions.filter((s: any) => s.id !== id && s.token_hash !== token_hash);
+      store.sessions.push({ id, user_id, token_hash, expires_at, created_at });
+      await saveStore(store);
+      return { success: true };
+    }
+
+    if (/DELETE FROM sessions/i.test(cleanSql)) {
+      if (params.length > 0) {
+        store.sessions = store.sessions.filter((s: any) => s.id !== params[0] && s.token_hash !== params[0]);
+      } else {
+        store.sessions = store.sessions.filter((s: any) => s.expires_at > Math.floor(Date.now() / 1000));
+      }
+      await saveStore(store);
+      return { success: true };
+    }
+
+    return { results: [], success: true };
+  };
+
+  return {
+    prepare(sql: string) {
+      let params: any[] = [];
+      const handle = {
+        bind(...args: any[]) {
+          params = args;
+          return handle;
+        },
+        async all<T = any>() {
+          const res = await executeSql(sql, params);
+          return { results: res.results as T[], success: true };
+        },
+        async first<T = any>() {
+          const res = await executeSql(sql, params);
+          return (res.results?.[0] as T) ?? null;
+        },
+        async run() {
+          const res = await executeSql(sql, params);
+          return { success: true, meta: res };
+        }
+      };
+      return handle;
+    },
+    async batch(statements: any[]) {
+      for (const stmt of statements) {
+        await stmt.run();
+      }
+      return [];
+    }
+  };
 }
 
 function createTursoClientDb(url: string, authToken?: string) {
