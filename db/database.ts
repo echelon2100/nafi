@@ -122,6 +122,7 @@ async function initialize(db: any) {
       mileage INTEGER NOT NULL,
       color TEXT NOT NULL DEFAULT 'Belirtilmedi',
       status TEXT NOT NULL DEFAULT 'Yeni alındı',
+      min_price INTEGER NOT NULL DEFAULT 0,
       general_note TEXT NOT NULL DEFAULT '',
       created_by TEXT NOT NULL,
       created_at TEXT NOT NULL
@@ -179,6 +180,7 @@ async function initialize(db: any) {
     db.prepare('CREATE INDEX IF NOT EXISTS idx_activity_logs_created_at ON activity_logs(created_at)'),
   ]);
   await db.prepare("ALTER TABLE vehicles ADD COLUMN color TEXT NOT NULL DEFAULT 'Belirtilmedi'").run().catch(() => undefined);
+  await db.prepare("ALTER TABLE vehicles ADD COLUMN min_price INTEGER NOT NULL DEFAULT 0").run().catch(() => undefined);
   const userCount = await db.prepare('SELECT COUNT(*) AS count FROM users').first<{ count: number }>();
   if (!userCount?.count) {
     const createdAt = new Date().toISOString();

@@ -53,6 +53,7 @@ export const vehicles = sqliteTable('vehicles', {
   mileage: integer('mileage').notNull(),
   color: text('color').notNull().default('Belirtilmedi'),
   status: text('status').notNull().default('Yeni alındı'),
+  minPrice: integer('min_price').notNull().default(0),
   generalNote: text('general_note').notNull().default(''),
   createdBy: text('created_by').notNull(),
   createdAt: text('created_at').notNull(),

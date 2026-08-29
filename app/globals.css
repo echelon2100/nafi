@@ -162,17 +162,55 @@ h1 { margin: 0; font-size: clamp(32px, 9vw, 44px); line-height: .98; letter-spac
 .vehicle-color { display: inline-flex; align-items: center; gap: 6px; margin-top: 10px; padding: 5px 9px; border-radius: 999px; background: #f1f4f2; color: #53635d; font-size: 9px; font-weight: 750; }
 .vehicle-color span, .color-inline span { width: 11px; height: 11px; border: 1px solid rgb(16 42 38 / 16%); border-radius: 50%; }
 
+/* En Dip Fiyat Badges */
+.vehicle-dip-price {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 10px;
+  padding: 8px 12px;
+  border: 1px solid #bbf7d0;
+  border-radius: 10px;
+  background: #f0fdf4;
+}
+.dip-title { color: #166534; font-size: 10px; font-weight: 750; }
+.dip-amount { color: #15803d; font-size: 13px; font-weight: 900; letter-spacing: -0.02em; }
+
+.dip-price-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 14px;
+  padding: 12px 14px;
+  border: 1.5px solid #86efac;
+  border-radius: 14px;
+  background: #f0fdf4;
+}
+.dip-price-label { color: #166534; font-size: 11px; font-weight: 750; }
+.dip-price-amount { color: #15803d; font-size: 20px; font-weight: 900; letter-spacing: -0.03em; }
+
+.task-count-badge { display: flex; align-items: center; gap: 4px; color: #1e3a8a; font-size: 11px; font-weight: 750; }
+.task-count-badge b { color: #2563eb; font-size: 13px; font-weight: 900; }
+
+.dip-price-field {
+  padding: 12px;
+  border: 1.5px solid #bbf7d0;
+  border-radius: 12px;
+  background: #f0fdf4;
+  margin-bottom: 6px;
+}
+
 .vehicle-note-preview {
-  margin-top: 12px;
-  padding: 10px 12px;
+  margin-top: 10px;
+  padding: 8px 11px;
   border-left: 3px solid #f59e0b;
   border-radius: 0 8px 8px 0;
   background: #fffbeeb0;
 }
-.note-preview-title { display: block; color: #b45309; font-size: 10px; font-weight: 800; margin-bottom: 3px; }
-.vehicle-note-preview p { margin: 0; color: #78350f; font-size: 11px; line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.note-preview-title { display: block; color: #b45309; font-size: 10px; font-weight: 800; margin-bottom: 2px; }
+.vehicle-note-preview p { margin: 0; color: #78350f; font-size: 10.5px; line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 
-.vehicle-stats { display: flex; justify-content: space-between; gap: 18px; margin-top: 14px; padding-top: 12px; border-top: 1px solid #edf0ee; }
+.vehicle-stats { display: flex; justify-content: space-between; align-items: center; gap: 18px; margin-top: 14px; padding-top: 12px; border-top: 1px solid #edf0ee; }
 .vehicle-stats span { color: #7b8883; font-size: 9px; }
 .vehicle-stats b { display: block; margin-bottom: 2px; color: #334b44; font-size: 11px; }
 .vehicle-stats .expense { text-align: right; }
@@ -264,7 +302,7 @@ h1 { margin: 0; font-size: clamp(32px, 9vw, 44px); line-height: .98; letter-spac
 .vehicle-hero > p { display: flex; align-items: center; margin: 0; color: var(--muted); font-size: 12px; }
 .vehicle-hero > p i { width: 3px; height: 3px; margin: 0 9px; border-radius: 50%; background: #a0ada8; }
 .color-inline { display: inline-flex; align-items: center; gap: 6px; }
-.general-note { margin-top: 17px; padding: 13px 14px; border-left: 3px solid #f59e0b; border-radius: 0 8px 8px 0; background: #fffbeeb0; color: #78350f; font-size: 11px; line-height: 1.5; }
+.general-note { margin-top: 14px; padding: 13px 14px; border-left: 3px solid #f59e0b; border-radius: 0 8px 8px 0; background: #fffbeeb0; color: #78350f; font-size: 11px; line-height: 1.5; }
 .general-note strong { display: block; margin-bottom: 5px; color: #92400e; font-size: 11px; }
 .general-note p { margin: 0; }
 .detail-summary { display: grid; grid-template-columns: 1fr 1.4fr; border: 1px solid var(--line); border-radius: 18px; background: white; box-shadow: 0 8px 28px rgb(17 43 37 / 4%); }
@@ -357,31 +395,6 @@ h1 { margin: 0; font-size: clamp(32px, 9vw, 44px); line-height: .98; letter-spac
 .swatch-name { flex: 1; text-align: left; }
 .swatch-check { color: #16a34a; font-size: 11px; font-weight: 900; }
 
-/* Defect Note Section in Modal */
-.defect-note-field {
-  padding: 14px;
-  border: 1.5px solid #fde68a;
-  border-radius: 14px;
-  background: #fffdf5;
-}
-.defect-field-header { display: flex; gap: 10px; margin-bottom: 10px; }
-.defect-icon { font-size: 18px; flex-shrink: 0; margin-top: 2px; }
-.defect-field-header strong { display: block; color: #92400e; font-size: 12px; font-weight: 750; }
-.field-hint { margin: 3px 0 0; color: #78350f; font-size: 10.5px; line-height: 1.45; }
-.defect-textarea {
-  width: 100%;
-  min-height: 95px;
-  padding: 10px 12px;
-  border: 1px solid #fcd34d;
-  border-radius: 10px;
-  background: #ffffff;
-  color: var(--ink);
-  font-size: 12px;
-  outline: none;
-  resize: vertical;
-}
-.defect-textarea:focus { border-color: #f59e0b; box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.2); }
-
 .submit-button { min-height: 50px; margin-top: 4px; border: 0; border-radius: 14px; background: var(--ink); color: white; font-size: 12px; font-weight: 800; box-shadow: 0 9px 20px rgb(16 42 38 / 17%); cursor: pointer; }
 .submit-button:disabled { opacity: .6; }
 .toast { position: fixed; z-index: 90; right: 18px; bottom: 24px; left: 18px; display: flex; align-items: center; justify-content: space-between; width: min(calc(100% - 36px), 440px); min-height: 48px; margin: 0 auto; padding: 0 15px; border: 0; border-radius: 14px; background: var(--ink); color: white; box-shadow: 0 12px 34px rgb(7 25 19 / 30%); font-size: 10px; font-weight: 650; }
@@ -404,7 +417,7 @@ h1 { margin: 0; font-size: clamp(32px, 9vw, 44px); line-height: .98; letter-spac
 .auth-card .submit-button { margin-top: 3px; background: var(--ink); }
 .auth-error { padding: 10px 12px; border: 1px solid #f0c4ba; border-radius: 11px; background: #fff0ec; color: #9a493c; font-size: 10px; line-height: 1.4; }
 .auth-card footer { display: flex; gap: 10px; margin-top: 24px; padding-top: 18px; border-top: 1px solid var(--line); }
-.lock-dot { display: grid; flex: none; width: 27px; height: 27px; place-items: center; border-radius: 9px; background: #e8f4d7; color: #477048; font-size: 11px; font-weight: 900; }
+.lock-dot { display: grid; flex: none; width: 27px; height: 27px; place-items: center; border-radius: 999px; background: #e8f4d7; color: #477048; font-size: 11px; font-weight: 900; }
 .auth-card footer strong { display: block; font-size: 9px; }
 .auth-card footer p { margin: 3px 0 0; color: var(--muted); font-size: 8px; line-height: 1.45; }
 .text-button { padding: 8px; border: 0; background: transparent; color: #647870; font-size: 9px; font-weight: 700; cursor: pointer; }

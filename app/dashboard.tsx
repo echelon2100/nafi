@@ -2,7 +2,7 @@
 
 import { FormEvent, useEffect, useMemo, useState } from 'react';
 
-type Vehicle = { id: string; plate: string; make: string; model: string; year: number; mileage: number; color: string; status: string; general_note: string; created_by: string; created_at: string };
+type Vehicle = { id: string; plate: string; make: string; model: string; year: number; mileage: number; color: string; status: string; min_price: number; general_note: string; created_by: string; created_at: string };
 type Note = { id: string; vehicle_id: string; body: string; author: string; created_at: string };
 type Issue = { id: string; vehicle_id: string; title: string; category: string; severity: string; status: string; note: string; author: string; created_at: string };
 type Task = { id: string; vehicle_id: string; title: string; assignee: string; status: string; estimated_cost: number; note: string; author: string; created_at: string };
@@ -15,7 +15,7 @@ type CurrentUser = { id: string; username: string; email: string; displayName: s
 
 const emptyData: Data = { vehicles: [], notes: [], issues: [], tasks: [], expenses: [] };
 const labels: Record<Exclude<Modal, null>, string> = {
-  vehicle: 'Yeni araç ekle', note: 'Araç notu ekle', task: 'Yapılacak iş ekle', expense: 'Yeni araç gideri ekle',
+  vehicle: 'Yeni araç ekle', note: 'Araç notu ekle', task: 'Yapılacak iş ekle', expense: 'Araç masrafı ekle',
 };
 
 const vehicleColors = ['Beyaz', 'Siyah', 'Gri', 'Gümüş', 'Kırmızı', 'Mavi', 'Lacivert', 'Yeşil', 'Sarı', 'Turuncu', 'Kahverengi'];
@@ -119,7 +119,7 @@ export default function Dashboard() {
 
   const login = async (username: string, password: string) => {
     const response = await fetch('/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username, password }) });
-    const result = await response.json().catch(() => ({ error: 'Sunucudan yanıt alınamadı. Lütfen bilgilerinizi kontrol edip tekrar deneyin.' })) as { user?: CurrentUser; error?: string };
+    const result = await response.json().catch(() => ({ error: 'Sunucudan yanıt alınamadı. Bilgilerinizi kontrol edin.' })) as { user?: CurrentUser; error?: string };
     if (!response.ok || !result.user) throw new Error(result.error || 'Giriş yapılamadı.');
     setCurrentUser(result.user);
     if (!result.user.mustChangePassword) { setLoading(true); await refresh(); setLoading(false); }
@@ -162,23 +162,29 @@ export default function Dashboard() {
           </div>
           <h1>{selected.make} {selected.model}</h1>
           <p>{selected.year} model <i /> {formatNumber(selected.mileage)} km <i /> <span className="color-inline"><span style={{ background: colorHex(selected.color) }} />{selected.color || 'Belirtilmedi'}</span></p>
+          
+          <div className="dip-price-card">
+            <span className="dip-price-label">🏷️ Patronun Belirlediği En Dip Fiyat (Pazarlık Sonu):</span>
+            <strong className="dip-price-amount">{selected.min_price > 0 ? formatMoney(selected.min_price) : 'Belirtilmedi'}</strong>
+          </div>
+
           {selected.general_note && (
             <div className="general-note">
-              <strong>⚠️ Hata, Kusur ve Ekspertiz Notu</strong>
+              <strong>📝 Araç Notu / Ekspertiz Notu</strong>
               <p>{selected.general_note}</p>
             </div>
           )}
         </section>
 
         <section className="detail-summary">
-          <article><span>Bekleyen iş</span><strong>{openTasks}</strong></article>
-          <article className="total-expense"><span>Araç giderleri</span><strong>{formatMoney(total)}</strong></article>
+          <article><span>Bekleyen Yapılacak İş</span><strong>{openTasks}</strong></article>
+          <article className="total-expense"><span>Toplam Araç Gideri</span><strong>{formatMoney(total)}</strong></article>
         </section>
 
         <nav className="tabbar" aria-label="Araç bölümleri">
           <TabButton active={tab === 'notes'} count={vehicleData.notes.length} onClick={() => setTab('notes')}>Notlar</TabButton>
           <TabButton active={tab === 'tasks'} count={vehicleData.tasks.length} onClick={() => setTab('tasks')}>Yapılacaklar</TabButton>
-          <TabButton active={tab === 'expenses'} count={vehicleData.expenses.length} onClick={() => setTab('expenses')}>Araç giderleri</TabButton>
+          <TabButton active={tab === 'expenses'} count={vehicleData.expenses.length} onClick={() => setTab('expenses')}>Araç Giderleri</TabButton>
         </nav>
 
         <section className="records">
@@ -202,7 +208,7 @@ export default function Dashboard() {
     <main className="app-shell">
       <header className="topbar">
         <div className="brand-mark" aria-hidden="true">N</div>
-        <div className="brand-copy"><span>NAFİ OTOMOTİV</span><small>Araç Yönetimi</small></div>
+        <div className="brand-copy"><span>NAFİ OTOMOTİV</span><small>Araç Yönetim Sistemi</small></div>
         {installEvent && <button className="install-button" onClick={async () => { await installEvent.prompt(); const choice = await installEvent.userChoice; if (choice.outcome === 'accepted') setInstallEvent(null); }}>↓ Kur</button>}
         
         <div className="account-actions">
@@ -221,13 +227,13 @@ export default function Dashboard() {
       </header>
 
       <section className="page-heading">
-        <div><p className="eyebrow">{today()}</p><h1>Araçlar</h1><p className="subtitle">Tüm araçların güncel durumunu tek yerden yönetin.</p></div>
+        <div><p className="eyebrow">{today()}</p><h1>Araçlar</h1><p className="subtitle">Patron yokken en dip pazarlık fiyatlarını ve yapılacak işleri anında görün.</p></div>
         <button className="primary-button" onClick={() => setModal('vehicle')}><span>＋</span> Araç ekle</button>
       </section>
 
       <section className="summary-grid" aria-label="Araç özeti">
-        <article><strong>{data.vehicles.length}</strong><span>Toplam araç</span></article>
-        <article><strong>{formatMoney(totalExpenses)}</strong><span>Toplam gider</span></article>
+        <article><strong>{data.vehicles.length}</strong><span>Kayıtlı Araç</span></article>
+        <article><strong>{formatMoney(totalExpenses)}</strong><span>Toplam Masraf</span></article>
       </section>
 
       <label className="search-box">
@@ -236,7 +242,7 @@ export default function Dashboard() {
       </label>
 
       <div className="section-title">
-        <h2>Araç listesi</h2>
+        <h2>Araç Listesi</h2>
         <span>{filteredVehicles.length} araç kayıtlı</span>
       </div>
 
@@ -260,16 +266,26 @@ export default function Dashboard() {
                   {vehicle.color || 'Belirtilmedi'}
                 </div>
 
+                {/* Prominently Highlighted En Dip Satış Fiyatı (Boss Minimum Price) */}
+                <div className="vehicle-dip-price">
+                  <span className="dip-title">🏷️ En Dip Satış Fiyatı:</span>
+                  <strong className="dip-amount">{vehicle.min_price > 0 ? formatMoney(vehicle.min_price) : 'Belirtilmedi'}</strong>
+                </div>
+
                 {vehicle.general_note && (
                   <div className="vehicle-note-preview">
-                    <span className="note-preview-title">⚠️ Hata / Kusur Notu:</span>
+                    <span className="note-preview-title">📝 Araç / Ekspertiz Notu:</span>
                     <p>{vehicle.general_note}</p>
                   </div>
                 )}
 
                 <div className="vehicle-stats">
-                  <span><b>{tasks}</b>Yapılacak iş</span>
-                  <span className="expense"><b>{formatMoney(expense)}</b>Araç Giderleri</span>
+                  <span className="task-count-badge">
+                    <b>{tasks}</b> Yapılacak İş Var
+                  </span>
+                  <span className="expense">
+                    <b>{formatMoney(expense)}</b> Masraf
+                  </span>
                 </div>
                 <span className="card-arrow" aria-hidden="true">›</span>
               </button>
@@ -280,7 +296,7 @@ export default function Dashboard() {
         <section className="empty-state">
           <div className="empty-symbol">N</div>
           <h2>{search ? 'Araç bulunamadı' : 'İlk aracınızı ekleyin'}</h2>
-          <p>{search ? 'Arama ifadesini değiştirerek tekrar deneyin.' : 'Plaka, renk ve araç bilgilerini kaydederek yönetmeye başlayın.'}</p>
+          <p>{search ? 'Arama ifadesini değiştirerek tekrar deneyin.' : 'Plaka, renk ve en dip satış fiyatını girerek yönetmeye başlayın.'}</p>
           {!search && <button className="primary-button" onClick={() => setModal('vehicle')}>＋ Araç ekle</button>}
         </section>
       )}
@@ -301,7 +317,7 @@ function LoginScreen({ onLogin }: { onLogin: (username: string, password: string
     catch (problem) { setError(problem instanceof Error ? problem.message : 'Giriş yapılamadı.'); }
     finally { setBusy(false); }
   };
-  return <main className="auth-page"><section className="auth-card"><div className="auth-brand"><div className="brand-mark">N</div><div><strong>NAFİ OTOMOTİV</strong><span>Araç Yönetimi</span></div></div><div className="auth-copy"><p>EKİP GİRİŞİ</p><h1>Tekrar hoş geldiniz.</h1><span>Araç kayıtlarına ulaşmak için kullanıcı bilgilerinizle giriş yapın.</span></div><form onSubmit={submitLogin}><Field label="Kullanıcı adı"><input name="username" autoCapitalize="none" autoComplete="username" placeholder="Kullanıcı adınız" required autoFocus /></Field><Field label="Parola"><input name="password" type="password" autoComplete="current-password" placeholder="Parolanız" required /></Field>{error && <div className="auth-error">{error}</div>}<button className="submit-button" disabled={busy}>{busy ? 'Kontrol ediliyor…' : 'Giriş yap'}</button></form><footer><span className="lock-dot">✓</span><div><strong>Güvenli ekip alanı</strong><p>Yalnızca yetkili Nafi Otomotiv çalışanları giriş yapabilir.</p></div></footer></section></main>;
+  return <main className="auth-page"><section className="auth-card"><div className="auth-brand"><div className="brand-mark">N</div><div><strong>NAFİ OTOMOTİV</strong><span>Araç Yönetim Sistemi</span></div></div><div className="auth-copy"><p>EKİP GİRİŞİ</p><h1>Tekrar hoş geldiniz.</h1><span>Araç dip fiyatları ve masrafları görmek için kullanıcı bilgilerinizle giriş yapın.</span></div><form onSubmit={submitLogin}><Field label="Kullanıcı adı"><input name="username" autoCapitalize="none" autoComplete="username" placeholder="Kullanıcı adınız" required autoFocus /></Field><Field label="Parola"><input name="password" type="password" autoComplete="current-password" placeholder="Parolanız" required /></Field>{error && <div className="auth-error">{error}</div>}<button className="submit-button" disabled={busy}>{busy ? 'Kontrol ediliyor…' : 'Giriş yap'}</button></form><footer><span className="lock-dot">✓</span><div><strong>Güvenli Ekip Alanı</strong><p>Yalnızca yetkili Nafi Otomotiv çalışanları giriş yapabilir.</p></div></footer></section></main>;
 }
 
 function ChangePasswordScreen({ user, onChange, onLogout }: { user: CurrentUser; onChange: (currentPassword: string, newPassword: string) => Promise<void>; onLogout: () => Promise<void> }) {
@@ -316,7 +332,7 @@ function ChangePasswordScreen({ user, onChange, onLogout }: { user: CurrentUser;
     catch (problem) { setError(problem instanceof Error ? problem.message : 'Parola değiştirilemedi.'); }
     finally { setBusy(false); }
   };
-  return <main className="auth-page"><section className="auth-card"><div className="auth-brand"><div className="brand-mark">N</div><div><strong>NAFİ OTOMOTİV</strong><span>İlk giriş güvenliği</span></div></div><div className="auth-copy"><p>MERHABA, {user.displayName.toLocaleUpperCase('tr-TR')}</p><h1>Kendi parolanızı oluşturun.</h1><span>Geçici parolanız yalnızca ilk giriş içindir. Yeni parolanız en az 10 karakter, büyük-küçük harf ve rakam içermeli.</span></div><form onSubmit={submitChange}><Field label="Geçici parola"><input name="currentPassword" type="password" autoComplete="current-password" required autoFocus /></Field><Field label="Yeni parola"><input name="newPassword" type="password" autoComplete="new-password" minLength={10} required /></Field><Field label="Yeni parola tekrar"><input name="repeatPassword" type="password" autoComplete="new-password" minLength={10} required /></Field>{error && <div className="auth-error">{error}</div>}<button className="submit-button" disabled={busy}>{busy ? 'Kaydedildiği…' : 'Parolayı kaydet ve devam et'}</button><button type="button" className="text-button" onClick={onLogout}>Farklı kullanıcıyla giriş yap</button></form></section></main>;
+  return <main className="auth-page"><section className="auth-card"><div className="auth-brand"><div className="brand-mark">N</div><div><strong>NAFİ OTOMOTİV</strong><span>İlk Giriş Güvenliği</span></div></div><div className="auth-copy"><p>MERHABA, {user.displayName.toLocaleUpperCase('tr-TR')}</p><h1>Kendi parolanızı oluşturun.</h1><span>Geçici parolanız yalnızca ilk giriş içindir. Yeni parolanız en az 10 karakter olmalı.</span></div><form onSubmit={submitChange}><Field label="Geçici parola"><input name="currentPassword" type="password" autoComplete="current-password" required autoFocus /></Field><Field label="Yeni parola"><input name="newPassword" type="password" autoComplete="new-password" minLength={10} required /></Field><Field label="Yeni parola tekrar"><input name="repeatPassword" type="password" autoComplete="new-password" minLength={10} required /></Field>{error && <div className="auth-error">{error}</div>}<button className="submit-button" disabled={busy}>{busy ? 'Kaydediliyor…' : 'Parolayı kaydet ve devam et'}</button><button type="button" className="text-button" onClick={onLogout}>Farklı kullanıcıyla giriş yap</button></form></section></main>;
 }
 
 function TabButton({ active, count, onClick, children }: { active: boolean; count: number; onClick: () => void; children: React.ReactNode }) {
@@ -324,17 +340,17 @@ function TabButton({ active, count, onClick, children }: { active: boolean; coun
 }
 
 function Notes({ items }: { items: Note[] }) {
-  if (!items.length) return <EmptyRecord text="Bu araç için henüz ekstra not eklenmedi." />;
+  if (!items.length) return <EmptyRecord text="Bu araç için henüz not eklenmedi." />;
   return <div className="record-list">{items.map((item) => <article className="record-card note-card" key={item.id}><p>{item.body}</p><RecordMeta author={item.author} date={item.created_at} /></article>)}</div>;
 }
 
 function Tasks({ items, onToggle }: { items: Task[]; onToggle: (id: string) => void }) {
   if (!items.length) return <EmptyRecord text="Bu araç için yapılacak iş bulunmuyor." />;
-  return <div className="record-list">{items.map((item) => <article className={`record-card ${item.status === 'Tamamlandı' ? 'record-done' : ''}`} key={item.id}><div className="record-title"><button className="check-button" onClick={() => onToggle(item.id)}>{item.status === 'Tamamlandı' ? '✓' : ''}</button><div><h3>{item.title}</h3><div className="record-tags"><span>Sorumlu: {item.assignee}</span>{item.estimated_cost > 0 && <span>{formatMoney(item.estimated_cost)}</span>}</div></div></div>{item.note && <p>{item.note}</p>}<RecordMeta author={item.author} date={item.created_at} /></article>)}</div>;
+  return <div className="record-list">{items.map((item) => <article className={`record-card ${item.status === 'Tamamlandı' ? 'record-done' : ''}`} key={item.id}><div className="record-title"><button className="check-button" onClick={() => onToggle(item.id)}>{item.status === 'Tamamlandı' ? '✓' : ''}</button><div><h3>{item.title}</h3><div className="record-tags"><span>Sorumlu: {item.assignee}</span>{item.estimated_cost > 0 && <span>Tahmini: {formatMoney(item.estimated_cost)}</span>}</div></div></div>{item.note && <p>{item.note}</p>}<RecordMeta author={item.author} date={item.created_at} /></article>)}</div>;
 }
 
 function Expenses({ items }: { items: Expense[] }) {
-  if (!items.length) return <EmptyRecord text="Bu araç için henüz gider girilmedi." />;
+  if (!items.length) return <EmptyRecord text="Bu araç için henüz masraf/gider girilmedi." />;
   return <div className="record-list">{items.map((item) => <article className="record-card expense-card" key={item.id}><div><span className="expense-icon">₺</span><div><h3>{item.title}</h3><span>{item.category} • {formatDate(item.occurred_on)}</span></div><strong>{formatMoney(item.amount)}</strong></div>{item.note && <p>{item.note}</p>}<RecordMeta author={item.author} date={item.created_at} /></article>)}</div>;
 }
 
@@ -374,7 +390,15 @@ function EntryModal({ type, saving, onClose, onSubmit }: { type: Exclude<Modal, 
                 <Field label="Kilometre"><input name="mileage" type="number" min="0" placeholder="82450" required /></Field>
               </div>
 
-              {/* Enhanced Visual Vehicle Color Selector */}
+              {/* Prominent Minimum Bottom Price Input */}
+              <div className="dip-price-field">
+                <Field label="🏷️ En Dip Satış Fiyatı (₺)">
+                  <span className="field-hint">Patron yokken müşteriye verilebilecek son pazarlık fiyatı</span>
+                  <input name="minPrice" type="number" min="0" placeholder="Örn: 850000" />
+                </Field>
+              </div>
+
+              {/* Visual Vehicle Color Selector */}
               <div className="form-field-group">
                 <label className="form-field-label">
                   <span>Araç Rengi</span>
@@ -408,22 +432,13 @@ function EntryModal({ type, saving, onClose, onSubmit }: { type: Exclude<Modal, 
                 </select>
               </Field>
 
-              {/* Redesigned Defect / Fault / General Note Section */}
-              <div className="defect-note-field">
-                <div className="defect-field-header">
-                  <span className="defect-icon">⚠️</span>
-                  <div>
-                    <strong>Araç Hataları, Kusurları ve Ekspertiz Notları</strong>
-                    <p className="field-hint">Aracın bildiğiniz tüm kaporta/boya çiziklerini, mekanik/elektronik sorunlarını veya ekspertiz notlarını buraya yazabilirsiniz.</p>
-                  </div>
-                </div>
+              <Field label="📝 Araç Notu / Ekspertiz Notu" optional>
                 <textarea
                   name="generalNote"
-                  className="defect-textarea"
-                  placeholder="Örn: Sol ön çamurluk lokal boyalı, klimada soğutma zayıf, kaput ucunda ufak taş izi var, 90.000 km bakımı yapılmalı..."
-                  rows={4}
+                  placeholder="Örn: Sol çamurluk lokal boyalı, klima gazı basılacak..."
+                  rows={3}
                 />
-              </div>
+              </Field>
             </>
           )}
 
@@ -431,34 +446,33 @@ function EntryModal({ type, saving, onClose, onSubmit }: { type: Exclude<Modal, 
           
           {type === 'task' && (
             <>
-              <Field label="Yapılacak iş"><input name="title" placeholder="Örn. Yağ ve filtre değişimi" required autoFocus /></Field>
+              <Field label="Yapılacak iş açıklaması"><input name="title" placeholder="Örn. Klima gazı dolumu" required autoFocus /></Field>
               <div className="form-row">
-                <Field label="Sorumlu"><input name="assignee" placeholder="Çalışan adı" /></Field>
-                <Field label="Tahmini gider"><input name="estimatedCost" type="number" min="0" placeholder="0" /></Field>
+                <Field label="Sorumlu çalışan"><input name="assignee" placeholder="Çalışan adı (Örn: Taner)" /></Field>
+                <Field label="Tahmini bütçe (₺)" optional><input name="estimatedCost" type="number" min="0" placeholder="0" /></Field>
               </div>
-              <Field label="Açıklama" optional><textarea name="note" placeholder="İşle ilgili not..." /></Field>
+              <Field label="Not / Açıklama" optional><textarea name="note" placeholder="İşle ilgili kısa not..." /></Field>
             </>
           )}
 
           {type === 'expense' && (
             <>
-              <Field label="Gider açıklaması"><input name="title" placeholder="Örn. Yağ bakımı" required autoFocus /></Field>
+              <Field label="Masraf / Gider açıklaması"><input name="title" placeholder="Örn. Klima gazı yaptırıldı" required autoFocus /></Field>
               <div className="form-row">
+                <Field label="Harcanan Tutar (₺)"><input name="amount" type="number" min="1" placeholder="750" required /></Field>
                 <Field label="Kategori">
                   <select name="category">
-                    <option>Mekanik</option>
-                    <option>Kaporta / boya</option>
-                    <option>Parça</option>
+                    <option>Bakım / Mekanik</option>
+                    <option>Kaporta / Boya</option>
+                    <option>Yedek Parça</option>
                     <option>İşçilik</option>
-                    <option>Ekspertiz</option>
-                    <option>Noter</option>
+                    <option>Ekspertiz / Noter</option>
                     <option>Diğer</option>
                   </select>
                 </Field>
-                <Field label="Tutar"><input name="amount" type="number" min="1" placeholder="0" required /></Field>
               </div>
               <Field label="Tarih"><input name="occurredOn" type="date" defaultValue={new Date().toISOString().slice(0, 10)} required /></Field>
-              <Field label="Açıklama" optional><textarea name="note" placeholder="Gider hakkında ek bilgi..." /></Field>
+              <Field label="Ek Not" optional><textarea name="note" placeholder="Harca hakkındaki ayrıntı..." /></Field>
             </>
           )}
 
@@ -503,5 +517,5 @@ function colorHex(color: string) {
     Kahverengi: '#7b573f',
   } as Record<string, string>)[color] || '#d8ded9';
 }
-function tabTitle(tab: Tab) { return ({ notes: 'Araç notları', tasks: 'Yapılacak işler', expenses: 'Araç giderleri' })[tab]; }
-function tabSubtitle(tab: Tab) { return ({ notes: 'Araç kusurları ve ekip notları', tasks: 'Tamamlanmayı bekleyen işlemler', expenses: 'Araca yapılan tüm harcamalar' })[tab]; }
+function tabTitle(tab: Tab) { return ({ notes: 'Araç Notları', tasks: 'Yapılacak İşler', expenses: 'Araç Giderleri / Masraflar' })[tab]; }
+function tabSubtitle(tab: Tab) { return ({ notes: 'Araçla ilgili genel notlar', tasks: 'Tamamlanmayı bekleyen işlemler', expenses: 'Araca yapılan tüm harcamalar' })[tab]; }
